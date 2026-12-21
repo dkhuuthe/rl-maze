@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Q-learning và Cross-Entropy</title>
+<style>
+:root{--bg:#eef2f0;--ink:#17302b;--wall:#24433c;--floor:#fff;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#10201c;--ink:#e3efeb;--wall:#6f938a;--floor:#19302a;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:24px 16px}
+h1{font:700 1.9rem Georgia,serif;margin:0}h2{font-size:1.05rem;margin:8px 0}
+canvas{width:100%;display:block;border-radius:6px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+button{font:inherit;padding:6px 12px;margin:0 4px 8px 0;cursor:pointer}
+a{color:inherit}
+</style>
+</head>
+<body>
+<main>
+<h1>Q-learning đấu với Cross-Entropy</h1>
+<p>Cùng mê cung, cùng phần thưởng, cùng số bước được thử. Q-learning cập nhật sau mỗi bước. Cross-Entropy thử 50 lượt rồi mới cập nhật theo 5 lượt tốt nhất. <a href="index.html">Về trang mê cung</a></p>
+<button id="run">Chạy</button><button id="new">Mê cung mới</button>
+<label>Tốc độ <input id="speed" type="range" min="10" max="3000" value="300"></label>
+<div class="two">
+<section><h2 style="color:#2f7de1">Q-learning</h2><canvas id="m0" width="330" height="330"></canvas><p id="i0"></p></section>
+<section><h2 style="color:#e0436b">Cross-Entropy</h2><canvas id="m1" width="330" height="330"></canvas><p id="i1"></p></section>
+</div>
+<p>Độ dài đường đi khi chọn hành động tốt nhất (càng thấp càng tốt, 500 là chưa tới đích), theo tổng số bước đã thử</p>
+<canvas id="chart" width="740" height="240" aria-label="Biểu đồ so sánh"></canvas>
+</main>
+<script>
+const N=11,S=30,D=[[0,-1],[1,0],[0,1],[-1,0]],GOAL=N*N-1,MAX=500,$=id=>document.getElementById(id);
+const COL=['#2f7de1','#e0436b'];
+let grid,Q,P,q,ce,log,total,running=false,nextLog;
+
+function makeMaze(){
+  grid=Array.from({length:N},()=>Array(N).fill(1));
+  const st=[[0,0]];grid[0][0]=0;
+  while(st.length){
+    const [x,y]=st[st.length-1];
+    const n=D.map(([a,b])=>[x+2*a,y+2*b]).filter(([i,j])=>i>=0&&j>=0&&i<N&&j<N&&grid[j][i]);
+    if(!n.length){st.pop();continue}
+    const [i,j]=n[Math.random()*n.length|0];
+    grid[j][i]=grid[(y+j)/2][(x+i)/2]=0;st.push([i,j]);
+  }
+  const table=v=>Array.from({length:N*N},()=>Array(4).fill(v));
+  Q=table(0);P=table(0.25);
+  q={pos:0,steps:0,eps:1,used:0,ep:0};
+  ce={pop:[],used:0,gen:0,cur:null};
+  log=[];total=0;nextLog=0;
+}
+function move(s,a){
+  const x=s%N+D[a][0],y=(s/N|0)+D[a][1];
+  return x<0||y<0||x>=N||y>=N||grid[y][x]?s:y*N+x;
+}
+const reward=(s,n)=>n===GOAL?10:n===s?-1:-0.04;
+const best=v=>v.indexOf(Math.max(...v));
+function qStep(){
+  const s=q.pos;
+  let a=best(Q[s]);
+  if(Math.random()<q.eps||Q[s].every(v=>v===Q[s][0]))a=Math.random()*4|0;
+  const n=move(s,a),done=n===GOAL;
+  Q[s][a]+=0.5*(reward(s,n)+(done?0:0.97*Math.max(...Q[n]))-Q[s][a]);
+  q.pos=n;q.steps++;q.used++;
+  if(done||q.steps>=MAX){q.pos=0;q.steps=0;q.ep++;q.eps=Math.max(0.02,q.eps*0.96)}
+}
+function ceStep(){
+  const c=ce.cur||(ce.cur={pos:0,steps:0,score:0,path:[]});
+  let r=Math.random(),a=0;
+  while(a<3&&r>P[c.pos][a])r-=P[c.pos][a++];
+  const n=move(c.pos,a);
+  c.path.push([c.pos,a]);c.score+=reward(c.pos,n);c.pos=n;c.steps++;ce.used++;
+  if(n!==GOAL&&c.steps<MAX)return;
+  ce.pop.push(c);ce.cur=null;
+  if(ce.pop.length<50)return;
+  const count=Array.from({length:N*N},()=>[0,0,0,0]);
+  ce.pop.sort((x,y)=>y.score-x.score).slice(0,5).forEach(e=>e.path.forEach(([s,a])=>count[s][a]++));
+  count.forEach((v,s)=>{
+    const sum=v[0]+v[1]+v[2]+v[3];
+    if(sum)P[s]=P[s].map((p,a)=>0.3*p+0.7*(0.98*v[a]/sum+0.005));
+  });
+  ce.pop=[];ce.gen++;
+}
+function path(table){
+  const p=[0];
+  while(p.length<=MAX){
+    const s=p[p.length-1],n=move(s,best(table[s]));
+    if(n===GOAL)return {p:[...p,n],len:p.length};
+    if(p.includes(n))break;
+    p.push(n);
+  }
+  return {p,len:MAX};
+}
+function advance(k){
+  for(let i=0;i<k;i++){
+    total++;qStep();ceStep();
+    if(total>=nextLog){log.push([path(Q).len,path(P).len]);nextLog+=2000}
+  }
+}
+function draw(){
+  const css=getComputedStyle(document.documentElement),v=n=>css.getPropertyValue(n);
+  [Q,P].forEach((t,k)=>{
+    const c=$('m'+k).getContext('2d'),r=path(t),mid=s=>[s%N*S+S/2,(s/N|0)*S+S/2];
+    for(let s=0;s<N*N;s++){
+      c.fillStyle=v(grid[s/N|0][s%N]?'--wall':'--floor');c.fillRect(s%N*S,(s/N|0)*S,S,S);
+    }
+    c.fillStyle='#f2b705';c.fillRect((N-1)*S+5,(N-1)*S+5,S-10,S-10);
+    c.strokeStyle=COL[k];c.lineWidth=7;c.lineCap=c.lineJoin='round';c.beginPath();
+    r.p.forEach(s=>c.lineTo(...mid(s)));c.lineTo(...mid(r.p[r.p.length-1]));c.stroke();
+    $('i'+k).textContent=(k?`Thế hệ ${ce.gen}`:`Episode ${q.ep}`)+', '+(r.len<MAX?`đường đi ${r.len} bước.`:'chưa tới đích.');
+  });
+  const c=$('chart').getContext('2d');
+  c.fillStyle=v('--floor');c.fillRect(0,0,740,240);
+  c.fillStyle=v('--ink');c.font='13px system-ui';c.fillText('500',6,16);c.fillText('0',6,232);
+  c.fillText(total.toLocaleString('vi')+' bước',620,232);
+  COL.forEach((col,k)=>{
+    c.strokeStyle=col;c.lineWidth=k?2:3;c.beginPath();
+    log.forEach((e,i)=>c.lineTo(40+i*690/Math.max(1,log.length-1),215-200*e[k]/MAX));c.stroke();
+  });
+}
+function loop(){
+  if(running){advance(+$('speed').value);if(total>=1e6){running=false;$('run').textContent='Chạy'}}
+  draw();requestAnimationFrame(loop);
+}
+$('run').onclick=()=>{running=!running;$('run').textContent=running?'Tạm dừng':'Chạy'};
+$('new').onclick=()=>{running=false;$('run').textContent='Chạy';makeMaze()};
+makeMaze();loop();
+</script>
+</body>
+</html>
