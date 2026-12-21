@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cún con học đứng và đi</title>
+<style>
+:root{--bg:#eef2f0;--ink:#17302b;--card:#fff;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#10201c;--ink:#e3efeb;--card:#19302a;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:24px 16px}
+h1{font:700 1.9rem Georgia,serif;margin:0}
+canvas{width:100%;display:block;border-radius:6px;background:var(--card)}
+button{font:inherit;padding:6px 12px;margin:0 4px 8px 0;cursor:pointer}
+a{color:inherit}
+</style>
+</head>
+<body>
+<main>
+<h1>Cún con học đứng và đi</h1>
+<p>Mỗi thế hệ có 48 lần thử với cách cử động chân hơi khác nhau. 8 lần tốt nhất được dùng để tạo thế hệ sau. <a href="index.html">Về trang mê cung</a></p>
+<button id="run">Huấn luyện</button><button id="stand">Bài học: đứng</button><button id="walk">Bài học: đi</button><button id="reset">Học lại từ đầu</button>
+<p id="info" role="status"></p>
+<canvas id="view" width="760" height="300" aria-label="Cún con mô phỏng"></canvas>
+<p>Điểm tốt nhất qua từng thế hệ của bài học hiện tại</p>
+<canvas id="chart" width="760" height="150" aria-label="Biểu đồ điểm"></canvas>
+</main>
+<script>
+const L=0.45,DT=1/360,T=6,P=26,$=id=>document.getElementById(id);
+const HIPS=[-0.55,-0.45,0.45,0.55];
+// tham số: mỗi khớp (độ lệch, biên độ, pha), rồi nhịp chân và phản xạ giữ thăng bằng
+const INIT=[];for(let i=0;i<4;i++)INIT.push(1.3,0,0,-2.6,0,0);INIT.push(1.5,0);
+let mean,std,best,gen,hist,task,training=false,demo;
+
+const randn=()=>Math.sqrt(-2*Math.log(1-Math.random()))*Math.cos(6.283*Math.random());
+function newDog(){
+  return {x:0,y:0.25,a:0,vx:0,vy:0,w:0,t:0,score:0,
+    j:HIPS.flatMap(()=>[1.3,-2.6]),feet:[]};
+}
+function world(d,px,py){
+  const c=Math.cos(d.a),s=Math.sin(d.a);
+  return [d.x+c*px-s*py,d.y+s*px+c*py];
+}
+function sim(d,p){
+  let fx=0,fy=-9.8,tq=0;
+  const contact=(x,y,vx,vy)=>{
+    if(y>=0)return;
+    const n=Math.max(0,-600*y-15*vy),f=Math.max(-n,Math.min(n,-30*vx));
+    fx+=f;fy+=n;tq+=(x-d.x)*n-(y-d.y)*f;
+  };
+  const point=(px,py,dpx=0,dpy=0)=>{
+    const [x,y]=world(d,px,py),c=Math.cos(d.a),s=Math.sin(d.a);
+    contact(x,y,d.vx-d.w*(y-d.y)+c*dpx-s*dpy,d.vy+d.w*(x-d.x)+s*dpx+c*dpy);
+    return [x,y];
+  };
+  const clamp=(v,m)=>Math.max(-m,Math.min(m,v));
+  d.feet=HIPS.map((hx,i)=>{
+    const old=[d.j[2*i],d.j[2*i+1]];
+    for(let k=0;k<2;k++){
+      const o=6*i+3*k;
+      let goal=p[o]+p[o+1]*Math.sin(6.283*p[24]*d.t+p[o+2]);
+      if(k===0)goal+=p[25]*d.a;
+      d.j[2*i+k]+=clamp(goal-d.j[2*i+k],6*DT);
+    }
+    const foot=(h,n)=>[hx+L*(Math.sin(h)+Math.sin(h+n)),-L*(Math.cos(h)+Math.cos(h+n))];
+    const f0=foot(...old),f=foot(d.j[2*i],d.j[2*i+1]);
+    return point(f[0],f[1],(f[0]-f0[0])/DT,(f[1]-f0[1])/DT);
+  });
+  [[-0.6,-0.15],[0.6,-0.15],[-0.6,0.15],[0.95,0.45]].forEach(c=>point(...c));
+  d.vx+=fx*DT;d.vy+=fy*DT;d.w+=tq/0.15*DT;d.w*=0.999;
+  d.x+=d.vx*DT;d.y+=d.vy*DT;d.a+=d.w*DT;d.t+=DT;
+  const upright=Math.max(0,Math.cos(d.a)),h=Math.min(d.y,0.8)/0.8;
+  if(task==='stand')d.score+=(h*upright*upright-0.05*Math.abs(d.vx))*DT/T*100;
+  else d.score+=(2*Math.max(-1,Math.min(d.vx,1.5))*upright+h*upright)*DT/T*40;
+}
+function evaluate(p){
+  const d=newDog();
+  while(d.t<T)sim(d,p);
+  return d.score;
+}
+function generation(){
+  const pop=Array.from({length:48},()=>{
+    const p=mean.map((m,i)=>m+std[i]*randn());
+    p[24]=Math.max(0.5,Math.min(3,p[24]));
+    return {p,s:evaluate(p)};
+  }).sort((a,b)=>b.s-a.s);
+  const elite=pop.slice(0,8);
+  mean=mean.map((_,i)=>elite.reduce((t,e)=>t+e.p[i],0)/8);
+  std=std.map((_,i)=>Math.sqrt(elite.reduce((t,e)=>t+(e.p[i]-mean[i])**2,0)/8)+0.03);
+  if(!best||pop[0].s>best.s)best=pop[0];
+  gen++;hist.push(best.s);
+}
+function lesson(name){
+  task=name;
+  // giữ lại những gì đã học, chỉ mở rộng phạm vi thử nghiệm
+  if(best)mean=best.p.slice();
+  std=mean.map((_,i)=>i>=24?0.3:i%3===0?0.4:i%3===1?0.3:1.5);
+  best=null;hist=[];demo=newDog();
+}
+function reset(){mean=INIT.slice();best=null;gen=0;training=false;$('run').textContent='Huấn luyện';lesson('stand')}
+
+const vc=$('view').getContext('2d'),cc=$('chart').getContext('2d');
+function draw(){
+  const ink=getComputedStyle(document.body).color,S=130,cam=demo.x;
+  const X=x=>380+(x-cam)*S,Y=y=>250-y*S;
+  const line=(pts,w,col)=>{
+    vc.strokeStyle=col;vc.lineWidth=w;vc.lineCap=vc.lineJoin='round';vc.beginPath();
+    pts.forEach(([x,y])=>vc.lineTo(X(x),Y(y)));vc.stroke();
+  };
+  const dot=(px,py,r,col)=>{const [x,y]=world(demo,px,py);vc.fillStyle=col;vc.beginPath();vc.arc(X(x),Y(y),r,0,7);vc.fill()};
+  vc.clearRect(0,0,760,300);
+  line([[cam-4,0],[cam+4,0]],2,ink);
+  vc.fillStyle=ink;vc.font='13px system-ui';
+  for(let m=Math.floor(cam-3);m<cam+4;m++){vc.fillRect(X(m),250,2,8);vc.fillText(m+' m',X(m)-8,275)}
+  HIPS.forEach((hx,i)=>{
+    const h=demo.j[2*i];
+    line([world(demo,hx,0),world(demo,hx+L*Math.sin(h),-L*Math.cos(h)),demo.feet[i]||world(demo,hx,-0.2)],11,i%2?'#c98a4b':'#9b6534');
+  });
+  line([world(demo,-0.5,0),world(demo,0.5,0)],42,'#d9a066');
+  line([world(demo,-0.6,0.08),world(demo,-0.85,0.35)],9,'#c98a4b');
+  dot(0.72,0.28,28,'#d9a066');dot(0.93,0.23,14,'#e8bd8a');dot(1.02,0.26,5,'#222');
+  dot(0.78,0.36,4,'#222');dot(0.6,0.38,13,'#8a5427');
+
+  cc.clearRect(0,0,760,150);
+  cc.fillStyle=cc.strokeStyle=ink;cc.lineWidth=2;cc.font='13px system-ui';
+  const lo=Math.min(0,...hist),hi=Math.max(1,...hist);
+  cc.beginPath();hist.forEach((v,i)=>cc.lineTo(10+i*740/Math.max(1,hist.length-1),140-120*(v-lo)/(hi-lo)));cc.stroke();
+  cc.fillText(hi.toFixed(0),8,14);
+  $('info').textContent=`Bài học: ${task==='stand'?'đứng dậy':'đi về phía trước'}. Thế hệ ${gen}. Điểm tốt nhất: ${best?best.s.toFixed(1):'chưa có'}. Quãng đường: ${demo.x.toFixed(1)} m.`;
+}
+function loop(){
+  if(training)generation();
+  const p=best?best.p:mean;
+  for(let i=0;i<6;i++)sim(demo,p);
+  if(demo.t>T)demo=newDog();
+  draw();requestAnimationFrame(loop);
+}
+$('run').onclick=()=>{training=!training;$('run').textContent=training?'Tạm dừng':'Huấn luyện'};
+$('stand').onclick=()=>lesson('stand');
+$('walk').onclick=()=>lesson('walk');
+$('reset').onclick=reset;
+reset();loop();
+</script>
+</body>
+</html>
