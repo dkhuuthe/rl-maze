@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Particle Swarm Optimization</title>
+<style>
+:root{--bg:#eef2f0;--ink:#17302b;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#10201c;--ink:#e3efeb;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:24px 16px}
+h1{font:700 1.9rem Georgia,serif;margin:0}
+canvas{width:100%;display:block;border-radius:6px;cursor:crosshair}
+button,select{font:inherit;padding:6px 12px;margin:0 4px 8px 0}
+label{display:block}input{width:100%}
+a{color:inherit}
+</style>
+</head>
+<body>
+<main>
+<h1>Particle Swarm Optimization</h1>
+<p>Mỗi hạt nhớ chỗ tốt nhất của riêng nó và biết chỗ tốt nhất của cả đàn. Màu càng tối là địa hình càng thấp (càng tốt). Bấm vào bản đồ để đẩy đàn văng ra. <a href="index.html">Về trang mê cung</a></p>
+<button id="run">Tạm dừng</button><button id="step">Đi 1 bước</button><button id="reset">Thả đàn mới</button>
+<select id="fn" aria-label="Địa hình"><option value="rastrigin">Nhiều hố (Rastrigin)</option><option value="sphere">Một hố (Sphere)</option><option value="ackley">Hố hẹp (Ackley)</option></select>
+<label>Số hạt: <b id="vn"></b><input id="n" type="range" min="5" max="200" value="40"></label>
+<label>Quán tính w: <b id="vw"></b><input id="w" type="range" min="0" max="1.2" step="0.01" value="0.72"></label>
+<label>Tin vào bản thân c1: <b id="vc1"></b><input id="c1" type="range" min="0" max="3" step="0.05" value="1.49"></label>
+<label>Tin vào cả đàn c2: <b id="vc2"></b><input id="c2" type="range" min="0" max="3" step="0.05" value="1.49"></label>
+<p id="info" role="status"></p>
+<canvas id="map" width="600" height="600" aria-label="Bản đồ địa hình và đàn hạt"></canvas>
+<p>Giá trị tốt nhất của đàn theo thời gian (thang log)</p>
+<canvas id="chart" width="600" height="140" aria-label="Biểu đồ hội tụ"></canvas>
+</main>
+<script>
+const R=5.12,$=id=>document.getElementById(id);
+const FN={
+  sphere:(x,y)=>x*x+y*y,
+  rastrigin:(x,y)=>20+x*x-10*Math.cos(6.283*x)+y*y-10*Math.cos(6.283*y),
+  ackley:(x,y)=>-20*Math.exp(-0.2*Math.sqrt((x*x+y*y)/2))-Math.exp((Math.cos(6.283*x)+Math.cos(6.283*y))/2)+22.71828
+};
+const mc=$('map').getContext('2d'),cc=$('chart').getContext('2d');
+const back=document.createElement('canvas');back.width=back.height=600;
+let f,ox,oy,swarm,g,it,hist,running=true,tick=0;
+const rnd=()=>(Math.random()*2-1)*R;
+
+function reset(){
+  // điểm tốt nhất đặt ở chỗ ngẫu nhiên để đàn phải tự tìm
+  ox=rnd()*0.6;oy=rnd()*0.6;
+  const base=FN[$('fn').value];f=(x,y)=>base(x-ox,y-oy);
+  const b=back.getContext('2d');
+  let top=0;const v=[];
+  for(let j=0;j<120;j++)for(let i=0;i<120;i++){const z=f(i/119*2*R-R,j/119*2*R-R);v.push(z);top=Math.max(top,z)}
+  v.forEach((z,k)=>{
+    b.fillStyle=`hsl(170 45% ${15+75*Math.sqrt(Math.max(0,z)/top)}%)`;
+    b.fillRect(k%120*5,(k/120|0)*5,5,5);
+  });
+  swarm=Array.from({length:+$('n').value},()=>{
+    const x=rnd(),y=rnd();
+    return {x,y,vx:rnd()*0.1,vy:rnd()*0.1,px:x,py:y,pv:f(x,y)};
+  });
+  g={v:Infinity};swarm.forEach(update);it=0;hist=[g.v];
+}
+function update(p){
+  const v=f(p.x,p.y);
+  if(v<p.pv){p.pv=v;p.px=p.x;p.py=p.y}
+  if(p.pv<g.v)g={x:p.px,y:p.py,v:p.pv};
+}
+function step(){
+  const w=+$('w').value,c1=+$('c1').value,c2=+$('c2').value;
+  const clamp=(v,m)=>Math.max(-m,Math.min(m,v));
+  swarm.forEach(p=>{
+    for(const [k,vk,bk] of [['x','vx','px'],['y','vy','py']]){
+      p[vk]=clamp(w*p[vk]+c1*Math.random()*(p[bk]-p[k])+c2*Math.random()*(g[k]-p[k]),2);
+      p[k]=clamp(p[k]+p[vk],R);
+    }
+    update(p);
+  });
+  it++;hist.push(g.v);if(hist.length>600)hist.shift();
+}
+const X=x=>(x+R)/(2*R)*600;
+function draw(){
+  mc.drawImage(back,0,0);
+  swarm.forEach(p=>{
+    mc.strokeStyle='#fff';mc.lineWidth=1.5;mc.beginPath();
+    mc.moveTo(X(p.x),X(p.y));mc.lineTo(X(p.x-p.vx*0.5),X(p.y-p.vy*0.5));mc.stroke();
+    mc.fillStyle='#e0436b';mc.beginPath();mc.arc(X(p.x),X(p.y),5,0,7);mc.fill();
+  });
+  mc.strokeStyle='#f2b705';mc.lineWidth=3;mc.beginPath();mc.arc(X(g.x),X(g.y),11,0,7);mc.stroke();
+  cc.clearRect(0,0,600,140);
+  const l=hist.map(v=>Math.log10(Math.max(v,1e-8)));
+  cc.strokeStyle='#e0436b';cc.lineWidth=2;cc.beginPath();
+  l.forEach((v,i)=>cc.lineTo(i*600/Math.max(1,l.length-1),10+120*(2-v)/10));cc.stroke();
+  $('info').textContent=`Vòng ${it}. Giá trị tốt nhất: ${g.v.toPrecision(3)} (tối ưu là 0).`;
+  for(const id of ['n','w','c1','c2'])$('v'+id).textContent=$(id).value;
+}
+function loop(){
+  if(running&&++tick%6===0)step();
+  draw();requestAnimationFrame(loop);
+}
+$('run').onclick=()=>{running=!running;$('run').textContent=running?'Tạm dừng':'Chạy'};
+$('step').onclick=()=>{running=false;$('run').textContent='Chạy';step()};
+$('reset').onclick=$('fn').onchange=$('n').onchange=reset;
+$('map').onclick=()=>{
+  swarm.forEach(p=>{p.x=rnd();p.y=rnd();p.vx=p.vy=0;p.px=p.x;p.py=p.y;p.pv=f(p.x,p.y)});
+  g={v:Infinity};swarm.forEach(update);
+};
+reset();loop();
+</script>
+</body>
+</html>
