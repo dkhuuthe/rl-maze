@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Đàn kiến tìm đường</title>
+<style>
+:root{--bg:#eef2f0;--ink:#17302b;--card:#fff;--wall:#24433c;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#10201c;--ink:#e3efeb;--card:#19302a;--wall:#6f938a;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:24px 16px}
+h1{font:700 1.9rem Georgia,serif;margin:0}
+canvas{width:100%;display:block;border-radius:6px;cursor:crosshair}
+button{font:inherit;padding:6px 12px;margin:0 4px 8px 0;cursor:pointer}
+label{display:inline-block;margin-right:12px}
+a{color:inherit}
+</style>
+</head>
+<body>
+<main>
+<h1>Đàn kiến tìm đường</h1>
+<p>Không con kiến nào biết bản đồ. Kiến mang được thức ăn về để lại mùi (màu xanh), đường ngắn được đậm mùi hơn nên càng nhiều kiến đi theo. Bấm vào ô để thêm hoặc xóa tường. <a href="index.html">Về trang mê cung</a></p>
+<button id="run">Tạm dừng</button><button id="reset">Xóa mùi và làm lại</button><button id="clear">Xóa hết tường</button>
+<p><label>Số kiến <input id="n" type="range" min="10" max="400" value="150"></label>
+<label>Bay hơi <input id="evap" type="range" min="0.001" max="0.05" step="0.001" value="0.01"></label>
+<label>Tốc độ <input id="speed" type="range" min="1" max="30" value="4"></label></p>
+<p id="info" role="status"></p>
+<canvas id="c" width="744" height="504" aria-label="Bản đồ đàn kiến"></canvas>
+</main>
+<script>
+const W=31,H=21,S=24,NEST=10*W+2,FOOD=10*W+28,$=id=>document.getElementById(id);
+const ctx=$('c').getContext('2d');
+let wall=new Set(),tau,ants,best,trips,running=true;
+for(let y=3;y<18;y++)wall.add(y*W+10);
+for(let y=0;y<14;y++)wall.add(y*W+19);
+
+const newAnt=()=>({pos:NEST,path:[NEST],back:0});
+function reset(){tau=new Float64Array(W*H).fill(0.05);ants=[];best=null;trips=0}
+function neighbors(s){
+  const x=s%W,y=s/W|0,r=[];
+  if(x>0)r.push(s-1);if(x<W-1)r.push(s+1);if(y>0)r.push(s-W);if(y<H-1)r.push(s+W);
+  return r.filter(n=>!wall.has(n));
+}
+const dist=s=>Math.abs(s%W-FOOD%W)+Math.abs((s/W|0)-(FOOD/W|0));
+function step(a){
+  if(a.back){ // đi về tổ theo đường đã nhớ, rải mùi
+    a.pos=a.path.pop();tau[a.pos]=Math.min(20,tau[a.pos]+a.back);
+    if(!a.path.length){trips++;Object.assign(a,newAnt())}
+    return;
+  }
+  let opts=neighbors(a.pos);
+  const prev=a.path[a.path.length-2];
+  if(opts.length>1)opts=opts.filter(n=>n!==prev);
+  if(!opts.length)return;
+  const w=opts.map(n=>(tau[n]**1.5)*(dist(n)<dist(a.pos)?1.6:1));
+  let r=Math.random()*w.reduce((x,y)=>x+y,0),i=0;
+  while(i<w.length-1&&r>w[i])r-=w[i++];
+  a.pos=opts[i];
+  const seen=a.path.indexOf(a.pos); // cắt bỏ vòng lặp
+  if(seen>=0)a.path.length=seen+1;else a.path.push(a.pos);
+  if(a.pos===FOOD){
+    const len=a.path.length-1;
+    if(!best||len<best.len)best={len,path:a.path.slice()};
+    a.back=30/len;
+  }else if(a.path.length>300)Object.assign(a,newAnt());
+}
+function tick(){
+  const n=+$('n').value;
+  if(ants.length<n&&Math.random()<0.9)ants.push(newAnt(),newAnt());
+  if(ants.length>n)ants.length=n;
+  ants.forEach(step);
+  const keep=1-$('evap').value;
+  for(let s=0;s<W*H;s++)tau[s]=Math.max(0.05,tau[s]*keep);
+}
+function draw(){
+  const css=getComputedStyle(document.documentElement);
+  const center=s=>[s%W*S+S/2,(s/W|0)*S+S/2];
+  for(let s=0;s<W*H;s++){
+    const x=s%W*S,y=(s/W|0)*S;
+    ctx.fillStyle=css.getPropertyValue(wall.has(s)?'--wall':'--card');ctx.fillRect(x,y,S,S);
+    if(!wall.has(s)){ctx.fillStyle=`rgba(19,150,126,${Math.min(.85,tau[s]/8)})`;ctx.fillRect(x,y,S,S)}
+  }
+  if(best){
+    ctx.strokeStyle='#e8920c';ctx.lineWidth=3;ctx.beginPath();
+    best.path.forEach(s=>ctx.lineTo(...center(s)));ctx.stroke();
+  }
+  [[NEST,'#8b5a3c'],[FOOD,'#f2b705']].forEach(([s,c])=>{ctx.fillStyle=c;ctx.beginPath();ctx.arc(...center(s),14,0,7);ctx.fill()});
+  ants.forEach(a=>{
+    const [x,y]=center(a.pos);
+    ctx.fillStyle=a.back?'#e0436b':css.getPropertyValue('--ink');
+    ctx.fillRect(x-3+Math.random()*6,y-3+Math.random()*6,4,4);
+  });
+  $('info').textContent=`Số chuyến mang thức ăn về: ${trips}. Đường ngắn nhất: ${best?best.len+' bước':'chưa tìm thấy'}.`;
+}
+function loop(){
+  if(running)for(let i=0;i<+$('speed').value;i++)tick();
+  draw();requestAnimationFrame(loop);
+}
+$('c').onclick=e=>{
+  const b=$('c').getBoundingClientRect();
+  const s=Math.floor((e.clientY-b.top)/b.height*H)*W+Math.floor((e.clientX-b.left)/b.width*W);
+  if(s===NEST||s===FOOD)return;
+  wall.has(s)?wall.delete(s):wall.add(s);
+  // đường cũ có thể không còn đi được
+  ants=[];best=null;
+};
+$('run').onclick=()=>{running=!running;$('run').textContent=running?'Tạm dừng':'Chạy'};
+$('reset').onclick=reset;
+$('clear').onclick=()=>{wall.clear();reset()};
+reset();loop();
+</script>
+</body>
+</html>
