@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phòng video chat</title>
+<style>
+body{margin:0;padding:12px;background:#14212b;color:#eef4f7;font:16px system-ui,sans-serif;text-align:center}
+input,button{font:inherit;padding:8px 14px;margin:4px;border-radius:8px;border:1px solid #6fb3d2}
+button{background:#6fb3d2;color:#0c1a22;cursor:pointer}
+button.off{background:#e06a5f}
+#grid{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));margin-top:8px}
+figure{margin:0;position:relative}
+video{width:100%;aspect-ratio:4/3;object-fit:contain;background:#000;border-radius:10px}
+figcaption{position:absolute;left:8px;bottom:10px;background:#000a;padding:2px 8px;border-radius:6px}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<section id="home">
+  <h1>Phòng video chat</h1>
+  <input id="name" placeholder="Tên của bạn" maxlength="20">
+  <input id="code" placeholder="Mã phòng (trống = tạo mới)">
+  <button id="go">Vào phòng</button>
+</section>
+<section id="bar" hidden>
+  Phòng <b id="room"></b>
+  <button id="copy">Sao chép link mời</button>
+  <button id="mic">Tắt mic</button>
+  <button id="cam">Tắt camera</button>
+  <button id="share">Chia sẻ màn hình</button>
+  <button id="leave">Rời phòng</button>
+</section>
+<p id="msg" role="status"></p>
+<div id="grid"></div>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const $=id=>document.getElementById(id), say=t=>$('msg').textContent=t;
+const calls=new Map(), members=new Map();
+let peer, local, out, name, screen;
+
+function tile(id,label,stream){
+  let f=document.getElementById('v-'+id);
+  if(!f){
+    f=document.createElement('figure');f.id='v-'+id;
+    const v=document.createElement('video');v.autoplay=v.playsInline=true;v.muted=id==='me';
+    f.append(v,document.createElement('figcaption'));$('grid').append(f);
+  }
+  f.firstChild.srcObject=stream;f.lastChild.textContent=label;
+}
+function drop(id){calls.get(id)?.close();calls.delete(id);document.getElementById('v-'+id)?.remove()}
+
+function wire(call,label){
+  calls.set(call.peer,call);
+  call.on('stream',s=>tile(call.peer,label,s));
+  call.on('close',()=>drop(call.peer));
+  call.peerConnection.addEventListener('connectionstatechange',()=>{
+    if(['failed','closed'].includes(call.peerConnection?.connectionState))drop(call.peer);
+  });
+}
+
+/* Chủ phòng giữ danh sách thành viên; người mới tự gọi tới từng người */
+function host(){
+  peer.on('connection',c=>{
+    c.on('open',()=>{
+      c.send({peers:[{id:peer.id,name},...[...members].map(([id,m])=>({id,name:m.name}))]});
+      members.set(c.peer,{c,name:String(c.metadata?.name||'Khách')});
+    });
+    c.on('close',()=>{members.delete(c.peer);members.forEach(m=>m.c.send({left:c.peer}));drop(c.peer)});
+  });
+}
+function guest(id){
+  const c=peer.connect(id,{reliable:true,metadata:{name}});
+  c.on('data',m=>{
+    if(m.left)return drop(m.left);
+    m.peers.forEach(p=>wire(peer.call(p.id,out,{metadata:{name}}),p.name));
+    say('');
+  });
+  c.on('close',()=>say('Chủ phòng đã rời. Cuộc gọi hiện tại vẫn tiếp tục nhưng người mới không vào được.'));
+}
+
+$('go').onclick=async()=>{
+  name=$('name').value.trim()||'Khách';
+  const typed=$('code').value.trim().toLowerCase();
+  const code=typed||crypto.randomUUID().slice(0,8), id='vchat-v1-'+code;
+  $('go').disabled=true;say('Đang xin quyền camera và mic…');
+  try{local=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640}},audio:true})}
+  catch(e){say('Không mở được camera/mic. Hãy cho phép quyền trong trình duyệt rồi thử lại.');$('go').disabled=false;return}
+  out=new MediaStream(local.getTracks());
+  peer=typed?new Peer():new Peer(id);
+  peer.on('open',()=>{
+    $('home').hidden=true;$('bar').hidden=false;$('room').textContent=code;
+    tile('me',name+' (bạn)',out);
+    typed?(say('Đang kết nối…'),guest(id)):(host(),say('Gửi link mời cho bạn bè.'));
+  });
+  peer.on('call',call=>{
+    call.answer(out);
+    wire(call,String(call.metadata?.name||members.get(call.peer)?.name||'Khách'));
+  });
+  peer.on('disconnected',()=>!peer.destroyed&&peer.reconnect());
+  peer.on('error',e=>say(e.type==='peer-unavailable'?'Không tìm thấy phòng hoặc một người vừa rời đi.':'Lỗi kết nối: '+e.type));
+};
+
+function toggle(kind,btn,label){
+  const t=local.getTracks().find(t=>t.kind===kind);
+  t.enabled=!t.enabled;btn.textContent=(t.enabled?'Tắt ':'Bật ')+label;btn.classList.toggle('off',!t.enabled);
+}
+$('mic').onclick=e=>toggle('audio',e.target,'mic');
+$('cam').onclick=e=>toggle('video',e.target,'camera');
+
+function useVideo(track){
+  out.removeTrack(out.getVideoTracks()[0]);out.addTrack(track);
+  calls.forEach(c=>c.peerConnection?.getSenders().find(s=>s.track?.kind==='video')?.replaceTrack(track));
+}
+function stopShare(){
+  if(!screen)return;
+  screen.stop();screen=null;useVideo(local.getVideoTracks()[0]);$('share').textContent='Chia sẻ màn hình';
+}
+$('share').onclick=async()=>{
+  if(screen)return stopShare();
+  try{screen=(await navigator.mediaDevices.getDisplayMedia({video:true})).getVideoTracks()[0]}
+  catch(e){return say('Không chia sẻ được màn hình trên thiết bị này.')}
+  useVideo(screen);screen.onended=stopShare;$('share').textContent='Dừng chia sẻ';
+};
+$('copy').onclick=()=>{
+  const u=location.origin+location.pathname+'?room='+$('room').textContent;
+  navigator.clipboard.writeText(u).then(()=>say('Đã sao chép link.')).catch(()=>prompt('Link mời:',u));
+};
+$('leave').onclick=()=>{peer.destroy();location.href=location.pathname};
+addEventListener('pagehide',()=>peer?.destroy());
+$('code').value=new URLSearchParams(location.search).get('room')||'';
+</script>
+</body>
+</html>
