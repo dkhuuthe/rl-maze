@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trang trí Giáng sinh cùng nhau</title>
+<style>
+body{margin:0;overflow:hidden;background:#0d1b2e;color:#fff;font:14px system-ui,sans-serif}
+canvas{display:block;touch-action:none}
+.bar{position:fixed;left:0;right:0;display:flex;gap:6px;padding:8px;overflow-x:auto;white-space:nowrap}
+#top{top:0}#bottom{bottom:0}#edit{bottom:54px}
+button{font:inherit;padding:8px 12px;border:0;border-radius:8px;background:#fff;color:#14213a;cursor:pointer;flex:none}
+button.on{background:#ffcc4d}
+#msg{position:fixed;top:52px;left:8px;right:8px;pointer-events:none;text-shadow:0 1px 3px #000}
+</style>
+</head>
+<body>
+<div id="top" class="bar"></div>
+<div id="msg" role="status">Đang tải…</div>
+<div id="edit" class="bar"></div>
+<div id="bottom" class="bar"></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const T=THREE, $=id=>document.getElementById(id), say=t=>$('msg').textContent=t;
+const scene=new T.Scene(), cam=new T.PerspectiveCamera(55,1,.1,100);
+const R=new T.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));document.body.prepend(R.domElement);
+const resize=()=>{R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?75:55;cam.updateProjectionMatrix()};
+addEventListener('resize',resize);resize();
+scene.add(new T.HemisphereLight(0xfff4e0,0x334466,.85));
+const sun=new T.DirectionalLight(0xffffff,.4);sun.position.set(3,8,5);scene.add(sun);
+
+/* ---- Hình khối ---- */
+const box=(a,b,c)=>new T.BoxGeometry(a,b,c), cyl=(a,b,h,n=16)=>new T.CylinderGeometry(a,b,h,n),
+ball=r=>new T.SphereGeometry(r,14,10), cone=(r,h)=>new T.ConeGeometry(r,h,20), ring=(r,t)=>new T.TorusGeometry(r,t,8,24);
+function m(g,geo,color,x=0,y=0,z=0,glow){
+  const o=new T.Mesh(geo,glow?new T.MeshBasicMaterial({color}):new T.MeshLambertMaterial({color}));
+  o.position.set(x,y,z);o.userData.blink=glow;g.add(o);return o;
+}
+
+/* ---- Đồ vật: [tên, độ lệch khi treo (0 = đặt đứng), cách dựng] ---- */
+const bauble=c=>g=>{m(g,ball(.13),c);m(g,cyl(.04,.04,.07),0xdddddd,0,.14)};
+const CAT={
+ tree:['🎄 Cây thông',0,g=>{m(g,cyl(.18,.22,.6),0x6b4226,0,.3);[[1.3,1.5,1.2],[1.05,1.3,2.05],[.75,1.2,2.85]].forEach(([r,h,y])=>m(g,cone(r,h),0x1f7a3d,0,y))}],
+ red:['🔴 Châu đỏ',.12,bauble(0xd8262f)],
+ gold:['🟡 Châu vàng',.12,bauble(0xf2b824)],
+ blue:['🔵 Châu xanh',.12,bauble(0x2a75d8)],
+ star:['⭐ Ngôi sao',.2,g=>{for(let i=0;i<5;i++){const a=i*Math.PI*.4,c=m(g,cone(.09,.3),0xffdd33,-Math.sin(a)*.18,Math.cos(a)*.18,0,true);c.rotation.z=a}m(g,ball(.11),0xffdd33,0,0,0,true)}],
+ lights:['💡 Dây đèn',.07,g=>{for(let i=0;i<9;i++){const x=(i-4)*.17;m(g,ball(.05),[0xff4444,0x44ff66,0x55aaff,0xffee44][i%4],x,x*x*.3-.1,0,true)}}],
+ wreath:['🌿 Vòng lá',.12,g=>{m(g,ring(.4,.12),0x2c6e34);m(g,box(.25,.13,.08),0xd8262f,0,-.4,.12)}],
+ sock:['🧦 Tất',.1,g=>{m(g,box(.2,.42,.1),0xc8202a);m(g,box(.34,.18,.11),0xc8202a,.07,-.26);m(g,box(.24,.12,.13),0xffffff,0,.24)}],
+ gift:['🎁 Quà',0,g=>{const c=Math.random()*0xffffff|0;m(g,box(.6,.45,.6),c,0,.23);m(g,box(.62,.47,.12),0xffffff,0,.23);m(g,box(.12,.47,.62),0xffffff,0,.23);m(g,ring(.09,.03),0xffffff,0,.53)}],
+ candle:['🕯️ Nến',0,g=>{m(g,cyl(.08,.08,.35),0xfff2d0,0,.18);m(g,cone(.05,.14),0xffaa22,0,.43,0,true)}],
+ snowman:['⛄ Người tuyết',0,g=>{m(g,ball(.38),0xffffff,0,.38);m(g,ball(.27),0xffffff,0,.93);m(g,cone(.05,.22),0xff7a1a,0,.95,.34).rotation.x=Math.PI/2;m(g,cyl(.18,.18,.25),0x222222,0,1.27);[-.09,.09].forEach(x=>m(g,ball(.035),0x111111,x,1.03,.24))}],
+ cane:['🍬 Kẹo gậy',0,g=>{for(let i=0;i<8;i++)m(g,cyl(.05,.05,.1),i%2?0xffffff:0xd8262f,0,.05+i*.1);m(g,new T.TorusGeometry(.13,.05,8,16,Math.PI),0xd8262f,.13,.8)}],
+ deer:['🦌 Tuần lộc',0,g=>{const c=0x9a6234;m(g,box(.35,.35,.7),c,0,.65);[-.12,.12].forEach(x=>{[-.25,.25].forEach(z=>m(g,cyl(.05,.04,.5),c,x,.25,z));m(g,cyl(.02,.02,.35),0x4a2c14,x,1.3,.4).rotation.z=-x*4});m(g,box(.25,.25,.35),c,0,1.02,.45);m(g,ball(.06),0xff2222,0,1,.65)}],
+ sofa:['🛋️ Sofa',0,g=>{const c=0x8c2f39;m(g,box(2.6,.5,1),c,0,.35);m(g,box(2.6,.8,.25),c,0,.9,-.4);[-1.4,1.4].forEach(x=>m(g,box(.25,.8,1),c,x,.5))}],
+ chair:['🪑 Ghế bành',0,g=>{const c=0x2f5d7c;m(g,box(1,.45,.9),c,0,.32);m(g,box(1,.8,.22),c,0,.9,-.36);[-.55,.55].forEach(x=>m(g,box(.18,.7,.9),c,x,.45))}],
+ table:['🟫 Bàn',0,g=>{m(g,box(1.5,.1,.9),0x8a5a2b,0,.6);[-.65,.65].forEach(x=>[-.35,.35].forEach(z=>m(g,box(.1,.55,.1),0x5c3a1a,x,.28,z)))}],
+ rug:['🟥 Thảm',0,g=>{m(g,cyl(1.7,1.7,.03,40),0xa83232,0,.015);m(g,cyl(1.2,1.2,.035,40),0xe8d3a2,0,.018)}],
+ fire:['🔥 Lò sưởi',0,g=>{m(g,box(2,1.4,.5),0xa4553a,0,.7);m(g,box(2.3,.15,.7),0xeee4d0,0,1.47);m(g,box(1.1,.8,.05),0x151010,0,.45,.26);[-.25,0,.25].forEach((x,i)=>m(g,cone(.16,.4+(i%2)*.2),i%2?0xffcc22:0xff6611,x,.3,.3,true))}],
+ lamp:['🛋 Đèn cây',0,g=>{m(g,cyl(.25,.3,.08),0x333333,0,.04);m(g,cyl(.03,.03,1.6),0x333333,0,.85);m(g,cyl(.22,.4,.45),0xffe7a8,0,1.75,0,true)}],
+};
+CAT.lamp[0]='🏮 Đèn cây';
+
+/* ---- Phòng ---- */
+const room=new T.Group();scene.add(room);
+m(room,new T.PlaneGeometry(10,10),0x9b6b43).rotation.x=-Math.PI/2;
+[[0,-5,0],[0,5,Math.PI],[-5,0,Math.PI/2],[5,0,-Math.PI/2]].forEach(([x,z,r],i)=>{
+  const w=m(room,new T.PlaneGeometry(10,5),i%2?0xd9c7a7:0xcdb894,x,2.5,z);w.rotation.y=r;
+  if(!i)room.userData.back=w;
+  if(!i)[-2.8,2.8].forEach(px=>{m(w,box(1.6,1.7,.04),0xffffff,px,.3,.02);m(w,box(1.4,1.5,.05),0x1b2f55,px,.3,.03);m(w,box(.06,1.5,.07),0xffffff,px,.3,.04)});
+});
+
+/* ---- Trạng thái ---- */
+const things=new T.Group();scene.add(things);
+const items=new Map();
+let tool=null, sel=null, peer, hostConn, isHost, code;
+const conns=new Set();
+const ok=d=>d&&typeof d.id==='string'&&Object.hasOwn(CAT,d.type)&&[d.x,d.y,d.z,d.ry,d.s].every(Number.isFinite);
+function put(d){
+  if(!ok(d))return;
+  let o=items.get(d.id);
+  if(!o){if(items.size>=300)return;o=new T.Group();CAT[d.type][2](o);items.set(d.id,o);things.add(o)}
+  o.userData={...d};o.position.set(d.x,d.y,d.z);o.rotation.y=d.ry;o.scale.setScalar(d.s);
+}
+function del(id){const o=items.get(id);if(o){things.remove(o);items.delete(id)}if(sel===id)select(null)}
+const all=()=>[...items.values()].map(o=>o.userData);
+function apply(op){op.t==='put'?put(op.d):op.t==='del'&&del(op.id);if(isHost)try{localStorage.xmas=JSON.stringify(all())}catch{}}
+function emit(op){apply(op);if(isHost)conns.forEach(c=>c.open&&c.send(op));else if(hostConn?.open)hostConn.send(op)}
+const count=()=>{const n=conns.size+1;say(`Phòng ${code}: ${n} người. Chọn đồ bên dưới rồi chạm vào chỗ muốn đặt.`);conns.forEach(c=>c.open&&c.send({t:'n',n}))};
+
+/* ---- Mạng ---- */
+function connect(){
+  const q=new URLSearchParams(location.search).get('room');
+  isHost=!q;code=q||Math.random().toString(36).slice(2,8);
+  if(isHost){
+    let saved;try{saved=JSON.parse(localStorage.xmas)}catch{}
+    if(saved?.length)saved.forEach(put);
+    else[['tree',-2.5,0,-2.5,0],['fire',1.5,0,-4.7,0],['rug',0,0,0,0],['sofa',.5,0,2.8,Math.PI]].forEach(([type,x,y,z,ry])=>put({id:type+'0',type,x,y,z,ry,s:1}));
+  }
+  say('Đang kết nối…');
+  peer=isHost?new Peer('xmas-v1-'+code):new Peer();
+  peer.on('open',()=>{
+    if(isHost)return count();
+    hostConn=peer.connect('xmas-v1-'+code,{reliable:true});
+    hostConn.on('data',op=>{
+      if(op.t==='all'){[...items.keys()].forEach(del);op.list.forEach(put)}
+      else if(op.t==='n')say(`Phòng ${code}: ${op.n} người đang trang trí.`);
+      else apply(op);
+    });
+    hostConn.on('close',()=>say('Chủ phòng đã rời, thay đổi mới không còn được đồng bộ.'));
+  });
+  peer.on('connection',c=>{
+    if(!isHost)return c.close();
+    c.on('open',()=>{conns.add(c);c.send({t:'all',list:all()});count()});
+    c.on('data',op=>{if(op.t!=='put'&&op.t!=='del')return;apply(op);conns.forEach(o=>o!==c&&o.open&&o.send(op))});
+    c.on('close',()=>{conns.delete(c);count()});
+  });
+  peer.on('disconnected',()=>!peer.destroyed&&peer.reconnect());
+  peer.on('error',e=>say(e.type==='peer-unavailable'?'Không tìm thấy phòng. Hỏi lại chủ phòng link mới.':'Lỗi kết nối: '+e.type+' (vẫn chơi một mình được).'));
+}
+
+/* ---- Camera ---- */
+const view={t:new T.Vector3(0,1.3,0),yaw:.5,p:.4,d:11};
+let goal=null, spin=false;
+const VIEWS={'Toàn cảnh':[0,1.3,0,.5,.4,11],'Nhìn từ trên':[0,0,0,0,1.5,13],'Cây thông':[-2.5,2,-2.5,.8,.2,5],'Lò sưởi':[1.5,1.2,-4,0,.15,5],'Ngồi sofa':[0,1.5,-2,0,.05,4.5]};
+function button(bar,label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=()=>fn(b);$(bar).append(b);return b}
+Object.entries(VIEWS).forEach(([n,[x,y,z,yaw,p,d]])=>button('top',n,()=>{spin=false;goal={t:new T.Vector3(x,y,z),yaw,p,d}}));
+button('top','Tự quay',()=>{spin=!spin;goal=null});
+button('top','➕',()=>zoom(.8));button('top','➖',()=>zoom(1.25));
+button('top','Mời bạn',()=>{const u=location.origin+location.pathname+'?room='+code;navigator.clipboard.writeText(u).then(()=>say('Đã sao chép link mời.')).catch(()=>prompt('Link mời:',u))});
+const zoom=k=>{goal=null;view.d=Math.min(18,Math.max(2,view.d*k))};
+
+/* ---- Công cụ ---- */
+function choose(k){tool=k;[...$('bottom').children].forEach(b=>b.classList.toggle('on',b.dataset.k===(k||'')))}
+[['','✋ Chọn / kéo'],...Object.entries(CAT).map(([k,v])=>[k,v[0]])].forEach(([k,n])=>button('bottom',n,()=>{select(null);choose(k||null)}).dataset.k=k);
+choose(null);
+function select(id){sel=id;$('edit').hidden=!id;$('edit').style.display=id?'flex':'none'}
+function change(f){const o=items.get(sel);if(!o)return;const d={...o.userData};f(d);emit({t:'put',d})}
+button('edit','⟲ Xoay',()=>change(d=>d.ry+=Math.PI/8));
+button('edit','To hơn',()=>change(d=>d.s=Math.min(2,d.s*1.15)));
+button('edit','Nhỏ hơn',()=>change(d=>d.s=Math.max(.4,d.s/1.15)));
+button('edit','🗑 Xóa',()=>emit({t:'del',id:sel}));
+select(null);
+
+/* ---- Chạm và kéo ---- */
+const ray=new T.Raycaster(), pts=new Map();
+const root=o=>{while(o&&o.parent!==things)o=o.parent;return o};
+function cast(e){ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),cam);return ray.intersectObjects([room,things],true)}
+function place(e,type,old){
+  const hang=CAT[type][1], s=old?.s||1;
+  for(const h of cast(e)){
+    if(old&&root(h.object)?.userData.id===old.id)continue;
+    const n=h.face.normal.clone().transformDirection(h.object.matrixWorld);
+    if(!hang&&n.y<.7)continue;
+    const p=h.point.addScaledVector(n,hang*s);
+    return{id:old?.id||crypto.randomUUID(),type,x:p.x,y:p.y,z:p.z,s,ry:hang&&Math.abs(n.y)<.8?Math.atan2(n.x,n.z):old?.ry||0};
+  }
+}
+let down=null, drag=null, last=0, pinch=0;
+const el=R.domElement;
+el.onpointerdown=e=>{
+  el.setPointerCapture(e.pointerId);pts.set(e.pointerId,e);
+  down={x:e.clientX,y:e.clientY,moved:pts.size>1};
+  if(!tool&&pts.size===1){const h=cast(e)[0],o=h&&root(h.object);drag=o?o.userData.id:null;select(drag)}
+};
+el.onpointermove=e=>{
+  const prev=pts.get(e.pointerId);if(!prev)return;pts.set(e.pointerId,e);
+  if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>6)down.moved=true;
+  if(pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);if(pinch)zoom(pinch/d);pinch=d;return}
+  if(!down?.moved)return;
+  if(drag){
+    const o=items.get(drag);if(!o||Date.now()-last<50)return;last=Date.now();
+    const d=place(e,o.userData.type,o.userData);if(d)emit({t:'put',d});
+  }else{goal=null;spin=false;view.yaw-=(e.clientX-prev.clientX)*.006;view.p=Math.min(1.5,Math.max(.02,view.p+(e.clientY-prev.clientY)*.005))}
+};
+el.onpointerup=el.onpointercancel=e=>{
+  if(e.type==='pointerup'&&tool&&down&&!down.moved){const d=place(e,tool);if(d)emit({t:'put',d})}
+  pts.delete(e.pointerId);pinch=0;drag=null;down=null;
+};
+el.onwheel=e=>zoom(e.deltaY>0?1.1:.9);
+
+R.setAnimationLoop(time=>{
+  if(goal){view.t.lerp(goal.t,.08);for(const k of['yaw','p','d'])view[k]+=(goal[k]-view[k])*.08}
+  if(spin)view.yaw+=.003;
+  const{t,yaw,p,d}=view;
+  cam.position.set(t.x+d*Math.cos(p)*Math.sin(yaw),t.y+d*Math.sin(p),t.z+d*Math.cos(p)*Math.cos(yaw));cam.lookAt(t);
+  things.traverse(o=>{if(o.userData.blink){const k=.95+.15*Math.sin(time/250+o.id);o.scale.setScalar(k)}});
+  room.userData.back.visible=cam.position.z>-5;
+  R.render(scene,cam);
+});
+connect();
+</script>
+</body>
+</html>
