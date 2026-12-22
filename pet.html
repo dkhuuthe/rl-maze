@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vườn Thú Nhỏ</title>
+<style>
+:root{--bg:#e4f2ec;--card:#fff;--ink:#173b3a;--line:#b9d6cc;--go:#e8567c;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#10282a;--card:#1a383a;--ink:#e8f6f0;--line:#345b5b}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:10px}
+h1{font-size:22px;margin:4px 0}
+#view{height:50vh;min-height:280px;border-radius:20px;overflow:hidden;touch-action:none}
+canvas{display:block}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;align-items:center}
+button,select,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:7px 11px}
+button{cursor:pointer}button.on{border-color:var(--go);box-shadow:inset 0 0 0 1px var(--go)}
+#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px}
+meter{width:100%}b{display:inline-block;min-width:6em}
+#msg{min-height:1.4em;color:var(--go);font-weight:600}
+.viewer .own{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1 id="title">Vườn Thú Nhỏ</h1>
+<div id="stage"></div>
+<div id="view"></div>
+<div id="msg" role="status"></div>
+<div id="stats"></div>
+<div class="row own"><b>Thú nuôi</b><span id="pets"></span><input id="name" maxlength="16" aria-label="Tên thú" size="10"></div>
+<div class="row own"><b>Cho ăn</b><span id="foods"></span></div>
+<div class="row own"><b>Cho uống</b><span id="drinks"></span></div>
+<div class="row"><b>Chơi</b><span id="plays"></span></div>
+<div class="row own"><b>Trang trí</b><span id="decor"></span></div>
+<div class="row own"><b>Checkpoint</b><button id="cpSave">Lưu mốc</button><select id="cpList" aria-label="Danh sách mốc"></select><button id="cpLoad">Khôi phục</button></div>
+<div class="row own"><b>Sao lưu</b><button id="exp">Chép mã lưu</button><button id="imp">Nhập mã lưu</button></div>
+<input id="code" class="own" placeholder="Dán mã lưu vào đây rồi bấm Nhập" style="width:100%">
+<div class="row own"><b>Cùng xem</b><button id="share">Chép link chia sẻ</button></div>
+<input id="link" class="own" readonly aria-label="Link chia sẻ" style="width:100%" hidden>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),KEY='vuonthu1',CP='vuonthu1cp';
+const PETS={dog:['Cún','#c98a4b'],cat:['Mèo','#8d93a6'],rabbit:['Thỏ','#f3eee8'],chick:['Gà con','#ffd23f']};
+const FOODS={'Cơm':[20,2,'#ffffff'],'Thức ăn':[35,5,'#b5533c'],'Cà rốt':[18,8,'#ff8a2a'],'Bánh ngọt':[12,18,'#f29abf']};
+const DRINKS={'Nước':[30,0,'#5ec5f2'],'Sữa':[22,6,'#fdfdf5'],'Nước ép':[18,12,'#ffae34']};
+const DECOR=['Cây','Nhà','Thảm','Hoa','Đèn'];
+const STAGES=[[0,'Sơ sinh'],[60,'Bé'],[240,'Thiếu niên'],[720,'Trưởng thành']];
+const fresh=()=>({type:'dog',name:'Bông',hunger:70,thirst:70,happy:70,clean:80,energy:80,xp:0,born:Date.now(),t:Date.now(),decor:['Cây'],sleep:false});
+const clamp=v=>Math.max(0,Math.min(100,+v||0));
+function clean(o){const s=Object.assign(fresh(),o);if(!PETS[s.type])s.type='dog';s.name=String(s.name).slice(0,16);
+for(const k of['hunger','thirst','happy','clean','energy'])s[k]=clamp(s[k]);
+s.xp=Math.max(0,+s.xp||0);s.t=+s.t||Date.now();s.born=+s.born||Date.now();s.decor=Array.isArray(s.decor)?s.decor.filter(d=>DECOR.includes(d)):[];return s}
+const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}};
+const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{say('Trình duyệt không cho lưu. Hãy dùng "Chép mã lưu".')}};
+const enc=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o))));
+const dec=s=>JSON.parse(decodeURIComponent(escape(atob(s))));
+const q=new URLSearchParams(location.hash.slice(1)),room=q.get('room'),viewer=!!room;
+let timer;function say(t){$('msg').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('msg').textContent='',5000)}
+let S=clean(read(KEY,{}));
+if(viewer){document.body.classList.add('viewer');try{S=clean(dec(q.get('s')))}catch{S=fresh()}}
+
+/* Thời gian: chỉ số giảm, thú lớn khi được chăm (tính cả lúc vắng, tối đa 3 ngày) */
+function tick(){const now=Date.now();let m=Math.min((now-S.t)/60000,4320);S.t=now;
+while(m>0){const d=Math.min(m,5);m-=d;
+S.hunger=clamp(S.hunger-.35*d);S.thirst=clamp(S.thirst-.5*d);S.clean=clamp(S.clean-.15*d);
+S.energy=clamp(S.energy+(S.sleep?3:-.2)*d);S.happy=clamp(S.happy-.25*d);
+if(S.hunger>30&&S.thirst>30)S.xp+=d*(S.happy>50?1.5:1)}
+if(S.sleep&&S.energy>=100)S.sleep=false}
+
+/* Cảnh 3D */
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(45,1,.1,100),ren=new THREE.WebGLRenderer({antialias:true});
+ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.shadowMap.enabled=true;$('view').appendChild(ren.domElement);
+scene.background=new THREE.Color('#bfe6f5');
+const hemi=new THREE.HemisphereLight('#fff','#6a8f5a',.8),sun=new THREE.DirectionalLight('#fff',.6);sun.position.set(4,8,5);sun.castShadow=true;scene.add(hemi,sun);
+const mat=c=>new THREE.MeshLambertMaterial({color:c});
+function mesh(g,c,x=0,y=0,z=0,p=scene){const m=new THREE.Mesh(g,mat(c));m.position.set(x,y,z);m.castShadow=true;p.add(m);return m}
+const ball=(r,c,x,y,z,p)=>mesh(new THREE.SphereGeometry(r,20,16),c,x,y,z,p);
+const cyl=(a,b,h,c,x,y,z,p)=>mesh(new THREE.CylinderGeometry(a,b,h,20),c,x,y,z,p);
+const ground=cyl(6,6,.4,'#8fcf7a',0,-.2,0);ground.receiveShadow=true;
+let pet=new THREE.Group(),petKey='';
+function buildPet(){scene.remove(pet);pet=new THREE.Group();const c=PETS[S.type][1];
+ball(.7,c,0,.75,0,pet).scale.set(1,.9,1.15);ball(.55,c,0,1.55,.45,pet);
+for(const x of[-.2,.2]){ball(.08,'#1d1d28',x,1.65,.94,pet);ball(.025,'#fff',x+.02,1.68,1.01,pet)}
+for(const x of[-.35,.35])for(const z of[-.4,.45])cyl(.14,.16,.4,c,x,.2,z,pet);
+if(S.type==='chick'){mesh(new THREE.ConeGeometry(.14,.3,12),'#f28c28',0,1.48,1.05,pet).rotation.x=Math.PI/2;
+for(const x of[-.7,.7])ball(.3,c,x,.85,0,pet).scale.set(.35,.8,1.2)}
+else{ball(.09,'#4a2c35',0,1.45,1,pet);
+for(const x of[-.3,.3]){let e;if(S.type==='rabbit'){e=ball(.15,c,x*.7,2.3,.35,pet);e.scale.set(1,3,.6)}
+else if(S.type==='cat')e=mesh(new THREE.ConeGeometry(.2,.4,4),c,x,2.08,.4,pet);
+else{e=ball(.2,'#7a4a28',x*1.8,1.6,.4,pet);e.scale.set(.6,1.6,.8)}}
+const tail=S.type==='rabbit'?ball(.22,'#fff',0,.8,-.85,pet):cyl(.07,.12,.8,c,0,1.15,-.9,pet);if(S.type!=='rabbit')tail.rotation.x=-.6}
+scene.add(pet)}
+const deco={};
+for(const n of DECOR){const g=deco[n]=new THREE.Group();scene.add(g)}
+cyl(.2,.25,1.4,'#8a5a34',-3.5,.7,-2,deco['Cây']);ball(1,'#3f9b57',-3.5,2.1,-2,deco['Cây']);
+mesh(new THREE.BoxGeometry(1.8,1.3,1.5),'#f4c27a',3,.65,-2.5,deco['Nhà']);mesh(new THREE.ConeGeometry(1.5,.9,4),'#d9534f',3,1.75,-2.5,deco['Nhà']).rotation.y=Math.PI/4;
+cyl(1.7,1.7,.04,'#e8567c',0,.02,0,deco['Thảm']);
+for(let i=0;i<14;i++){const a=i*.9,x=Math.cos(a)*4.5,z=Math.sin(a)*4.5;cyl(.03,.03,.4,'#2f7d45',x,.2,z,deco['Hoa']);ball(.15,['#ff6f91','#ffd23f','#b58cff'][i%3],x,.45,z,deco['Hoa'])}
+cyl(.07,.07,2.2,'#445',-2.6,1.1,1.8,deco['Đèn']);ball(.28,'#fff2a8',-2.6,2.3,1.8,deco['Đèn']).material.emissive.set('#aa8800');
+const bowl=cyl(.45,.35,.25,'#4a78d0',1.6,.13,1.3),fill=cyl(.38,.38,.08,'#fff',1.6,.28,1.3);bowl.visible=fill.visible=false;
+const toy=ball(.3,'#ff5252',0,.3,2);toy.visible=false;
+let act={eat:0,jump:0,ball:0,bath:0},bubbles=new THREE.Group();scene.add(bubbles);
+for(let i=0;i<12;i++)ball(.12+Math.random()*.1,'#e8fbff',Math.cos(i)*.8,.6+Math.random()*1.4,Math.sin(i)*.8,bubbles);
+
+/* Hành động */
+function doAct(a){tick();
+if(S.sleep&&a!=='sleep')return say(S.name+' đang ngủ. Bấm "Ngủ / Dậy" để đánh thức.');
+if(a==='pet'){S.happy=clamp(S.happy+6);act.jump=1;say(S.name+' thích được vuốt ve!')}
+if(a==='ball'){if(S.energy<10)return say(S.name+' mệt rồi, cho ngủ nhé.');S.happy=clamp(S.happy+15);S.energy=clamp(S.energy-10);S.xp+=3;act.ball=4}
+if(a==='bath'){S.clean=100;act.bath=3}
+if(a==='sleep')S.sleep=!S.sleep;
+save();ui()}
+function feed(map,n,key){tick();if(S.sleep)return say(S.name+' đang ngủ.');const[v,h,c]=map[n];
+if(S[key]>95)return say(S.name+(key==='hunger'?' no rồi.':' không khát.'));
+S[key]=clamp(S[key]+v);S.happy=clamp(S.happy+h);S.xp+=2;fill.material.color.set(c);act.eat=3;say(S.name+' đang dùng '+n.toLowerCase()+'.');save();ui()}
+
+/* Giao diện */
+function btn(box,label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=fn;$(box).append(b,' ');return b}
+const petBtns=Object.entries(PETS).map(([k,v])=>[k,btn('pets',v[0],()=>{S.type=k;save();ui()})]);
+Object.keys(FOODS).forEach(n=>btn('foods',n,()=>feed(FOODS,n,'hunger')));
+Object.keys(DRINKS).forEach(n=>btn('drinks',n,()=>feed(DRINKS,n,'thirst')));
+const request=a=>viewer?(conn&&conn.open?(conn.send(a),say('Đã gửi cho thú!')):say('Chủ thú đang vắng mặt.')):doAct(a);
+btn('plays','Vuốt ve',()=>request('pet'));btn('plays','Ném bóng',()=>request('ball'));
+if(!viewer){btn('plays','Tắm',()=>doAct('bath'));btn('plays','Ngủ / Dậy',()=>doAct('sleep'))}
+const decBtns=DECOR.map(n=>[n,btn('decor',n,()=>{S.decor=S.decor.includes(n)?S.decor.filter(x=>x!==n):[...S.decor,n];save();ui()})]);
+$('name').onchange=e=>{S.name=e.target.value.trim().slice(0,16)||'Bông';save();ui()};
+const NAMES={hunger:'No bụng',thirst:'Đủ nước',happy:'Vui vẻ',clean:'Sạch sẽ',energy:'Sức lực'};
+const meters={};for(const k in NAMES){const d=document.createElement('label');d.textContent=NAMES[k];const m=document.createElement('meter');m.max=100;m.low=30;m.high=60;m.optimum=100;d.append(m);$('stats').append(d);meters[k]=m}
+function stage(){let i=0;STAGES.forEach((s,j)=>{if(S.xp>=s[0])i=j});return i}
+function ui(){if(petKey!==S.type){petKey=S.type;buildPet()}
+for(const k in meters)meters[k].value=S[k];
+const i=stage(),next=STAGES[i+1],age=Math.floor((Date.now()-S.born)/86400000);
+$('title').textContent=S.name+' ('+PETS[S.type][0]+')'+(viewer?', bạn đang xem':'');
+$('stage').textContent=STAGES[i][1]+', '+age+' ngày tuổi. '+(next?'Còn '+Math.ceil(next[0]-S.xp)+' điểm lớn để lên "'+next[1]+'".':'Đã lớn hết cỡ.')+(S.sleep?' Đang ngủ.':'');
+petBtns.forEach(([k,b])=>b.classList.toggle('on',k===S.type));
+decBtns.forEach(([n,b])=>b.classList.toggle('on',S.decor.includes(n)));
+DECOR.forEach(n=>deco[n].visible=S.decor.includes(n));
+if(document.activeElement!==$('name'))$('name').value=S.name;
+hemi.intensity=S.sleep?.3:.8;sun.intensity=S.sleep?.15:.6;scene.background.set(S.sleep?'#27365c':'#bfe6f5')}
+
+/* Lưu và checkpoint */
+function save(){if(!viewer){write(KEY,S);send()}}
+function listCp(){$('cpList').innerHTML='';read(CP,[]).forEach((c,i)=>$('cpList').add(new Option(c.label,i)))}
+function addCp(label){const a=read(CP,[]);a.unshift({label:label+' '+new Date().toLocaleString('vi-VN')+', '+S.name,s:{...S}});write(CP,a.slice(0,8));listCp()}
+function restore(o){addCp('Trước khôi phục');S=clean(o);S.t=Date.now();save();ui();say('Đã khôi phục.')}
+$('cpSave').onclick=()=>{tick();addCp('Mốc');say('Đã lưu mốc.')};
+$('cpLoad').onclick=()=>{const c=read(CP,[])[$('cpList').value];if(c)restore(c.s);else say('Chưa có mốc nào. Bấm "Lưu mốc" trước.')};
+const copy=(t,el)=>{el.hidden=false;el.value=t;el.select();navigator.clipboard?.writeText(t).then(()=>say('Đã chép.'),()=>say('Hãy chép thủ công ô bên dưới.'))};
+$('exp').onclick=()=>{tick();copy(enc(S),$('code'))};
+$('imp').onclick=()=>{try{const o=dec($('code').value.trim());if(!PETS[o.type])throw 0;restore(o)}catch{say('Mã lưu không hợp lệ. Hãy dán lại toàn bộ mã.')}};
+
+/* Cùng xem qua WebRTC (PeerJS) */
+let conn=null,peer=null;const guests=new Set();
+function send(){guests.forEach(c=>c.open&&c.send(S))}
+function host(){let id=read('vuonthu1id',null);if(!id){id='vt-'+crypto.getRandomValues(new Uint32Array(2)).join('-');write('vuonthu1id',id)}
+if(window.Peer){peer=new Peer(id);let last=0;
+peer.on('connection',c=>{guests.add(c);c.on('open',()=>{c.send(S);say('Có người vào xem.')});c.on('close',()=>guests.delete(c));
+c.on('data',a=>{if((a==='pet'||a==='ball')&&Date.now()-last>3000){last=Date.now();doAct(a)}})});
+peer.on('error',()=>say('Chưa mở được phòng xem. Đóng tab game khác rồi tải lại trang.'))}
+return id}
+function join(){if(!window.Peer)return say('Không tải được thư viện kết nối.');peer=new Peer();
+peer.on('open',()=>{conn=peer.connect(room);conn.on('open',()=>say('Đang xem trực tiếp.'));
+conn.on('data',d=>{const before=S;S=clean(d);if(S.happy>before.happy+10)act.ball=4;else if(S.happy>before.happy+3)act.jump=1;if(S.hunger>before.hunger+5||S.thirst>before.thirst+5)act.eat=3;ui()});
+conn.on('close',()=>say('Chủ thú đã rời trang.'))});
+peer.on('error',()=>say('Chủ thú đang vắng. Bạn đang xem ảnh chụp lúc chia sẻ.'))}
+if(viewer)join();else{const id=host();$('share').onclick=()=>{tick();copy(location.href.split('#')[0]+'#'+new URLSearchParams({room:id,s:enc(S)}),$('link'))}}
+
+/* Xoay camera, chạm vào thú */
+let ang=.3,px=null,moved=0;const el=ren.domElement,ray=new THREE.Raycaster();
+el.onpointerdown=e=>{px=e.clientX;moved=0;el.setPointerCapture(e.pointerId)};
+el.onpointermove=e=>{if(px!==null){ang-=(e.clientX-px)*.008;moved+=Math.abs(e.clientX-px);px=e.clientX}};
+el.onpointercancel=()=>px=null;
+el.onpointerup=e=>{px=null;if(moved>6)return;const r=el.getBoundingClientRect();
+ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:1-(e.clientY-r.top)/r.height*2},cam);
+if(ray.intersectObject(pet,true).length)request('pet')};
+function size(){const w=$('view').clientWidth,h=$('view').clientHeight;ren.setSize(w,h);cam.aspect=w/h;cam.fov=w<h?60:45;cam.updateProjectionMatrix()}
+addEventListener('resize',size);size();
+let prev=0;
+ren.setAnimationLoop(ms=>{const t=ms/1000,d=Math.min(t-prev,.1);prev=t;
+for(const k in act)act[k]=Math.max(0,act[k]-d);
+cam.position.set(Math.sin(ang)*9,4.2,Math.cos(ang)*9);cam.lookAt(0,1,0);
+const size_=[.55,.75,.9,1.1][stage()];let x=0,z=0,y=0,ry=0;
+if(act.eat){x=1.1;z=.6;ry=.6;y=Math.abs(Math.sin(t*9))*.1}
+if(act.ball){toy.position.set(Math.sin(t*2)*2.5,.3+Math.abs(Math.sin(t*5)),1.5);x=toy.position.x*.7;z=.5;y=Math.abs(Math.sin(t*7))*.3}
+if(act.jump)y=Math.sin(act.jump*Math.PI)*.8;
+pet.position.set(x,y,z);pet.rotation.y=ry;pet.scale.setScalar(size_);
+pet.scale.y=size_*(S.sleep?.7:1+Math.sin(t*2.5)*.025);
+toy.visible=act.ball>0;bowl.visible=fill.visible=act.eat>0;
+bubbles.visible=act.bath>0;bubbles.rotation.y=t*2;
+ren.render(scene,cam)});
+
+tick();save();listCp();ui();
+setInterval(()=>{if(!viewer){tick();save();ui()}},3000);
+/* Mốc tự động khi quay lại trang */
+if(!viewer){const a=read(CP,[]);if(!a.length||Date.now()-read(CP+'t',0)>3600000){addCp('Tự động');write(CP+'t',Date.now())}}
+</script>
+</body>
+</html>
