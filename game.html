@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cờ cá ngựa online</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#1f5c50;--fg:#fff8e7;--card:#174a40}
+@media(prefers-color-scheme:dark){:root{--bg:#10261f;--card:#1a372e}}
+body{margin:0;background:var(--bg);color:var(--fg);font:500 16px 'Baloo 2',system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:12px;text-align:center}
+h1{margin:4px;font-weight:800}
+input,button{font:inherit;padding:8px 14px;border-radius:8px;border:2px solid #e8b84a;margin:4px}
+button{background:#e8b84a;color:#2b1d0e;font-weight:800;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+svg{width:100%;background:#fff8e7;border-radius:12px}
+.mv{cursor:pointer}
+.mv circle{stroke:#111;stroke-width:.14;stroke-dasharray:.25 .12}
+#players span{display:inline-block;margin:3px;padding:2px 10px;border-radius:20px;color:#fff}
+#log{background:var(--card);border-radius:8px;padding:8px;min-height:3em}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>Cờ cá ngựa</h1>
+<section id="home">
+  <input id="name" placeholder="Tên của bạn" maxlength="12">
+  <p><button id="create">Tạo phòng</button></p>
+  <input id="code" placeholder="Mã phòng" maxlength="5"><button id="join">Vào phòng</button>
+</section>
+<section id="game" hidden>
+  <div>Phòng <b id="room"></b> <button id="copy">Sao chép link mời</button></div>
+  <div id="players"></div>
+  <button id="start">Bắt đầu</button><button id="roll">Đổ xúc xắc</button> <b id="dice" style="font-size:2.5rem;vertical-align:middle"></b>
+  <div id="board"></div>
+</section>
+<p id="log" role="status">Tạo phòng mới hoặc nhập mã để vào chơi.</p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const $=id=>document.getElementById(id), PRE='cangua-v1-';
+const COL=['#d63a2f','#2866c9','#2e9d52','#d99a00'], CN=['Đỏ','Xanh dương','Xanh lá','Vàng'];
+const TRACK='1,6 2,6 3,6 4,6 5,6 6,5 6,4 6,3 6,2 6,1 6,0 7,0 8,0 8,1 8,2 8,3 8,4 8,5 9,6 10,6 11,6 12,6 13,6 14,6 14,7 14,8 13,8 12,8 11,8 10,8 9,8 8,9 8,10 8,11 8,12 8,13 8,14 7,14 6,14 6,13 6,12 6,11 6,10 6,9 5,8 4,8 3,8 2,8 1,8 0,8 0,7 0,6'.split(' ').map(s=>s.split(',').map(Number));
+const HOME=[i=>[i,7],i=>[7,i],i=>[14-i,7],i=>[7,14-i]], BASE=[[0,0],[9,0],[9,9],[0,9]];
+let peer, isHost=false, hostConn, mySeat=-1, S;
+const token=sessionStorage.tk||(sessionStorage.tk=Math.random().toString(36).slice(2));
+const say=t=>$('log').textContent=t;
+
+/* ---- Luật chơi (chỉ chủ phòng tính) ---- */
+// p: -1 trong chuồng, 0..50 trên đường, 51..56 bậc về đích 1..6
+const abs=(s,p)=>(s*13+p)%52;
+function at(a){for(let s=0;s<4;s++)for(let i=0;i<4;i++){const p=S.pos[s][i];if(p>=0&&p<=50&&abs(s,p)===a)return{s,i}}}
+function target(s,i,d){
+  const p=S.pos[s][i], mine=r=>S.pos[s].includes(50+r);
+  if(p<0){const o=at(abs(s,0));return (d===1||d===6)&&o?.s!==s?0:null}
+  if(p<50){
+    const n=p+d; if(n>50)return null;
+    for(let k=p+1;k<n;k++)if(at(abs(s,k)))return null;
+    return at(abs(s,n))?.s===s?null:n;
+  }
+  if(p===50){for(let r=1;r<=d;r++)if(mine(r))return null;return 50+d}
+  return p<56&&d===p-49&&!mine(d)?p+1:null;
+}
+const moves=(s,d)=>[0,1,2,3].filter(i=>target(s,i,d)!==null);
+function nextTurn(){
+  for(let k=1;k<=4;k++){const s=(S.turn+k)%4;if(S.players[s]?.on){S.turn=s;break}}
+  S.phase='roll';
+}
+function endMove(){ if(S.dice===1||S.dice===6)S.phase='roll'; else nextTurn(); }
+function act(seat,m){
+  if(m.t==='start'&&seat===0&&S.phase!=='roll'&&S.phase!=='move'){
+    if(S.players.filter(p=>p?.on).length<2)return say('Cần ít nhất 2 người.');
+    S.pos=S.pos.map(()=>[-1,-1,-1,-1]);S.turn=0;S.phase='roll';S.dice=0;S.msg='Ván mới bắt đầu!';
+  } else if(seat!==S.turn)return;
+  else if(m.t==='roll'&&S.phase==='roll'){
+    S.dice=1+crypto.getRandomValues(new Uint32Array(1))[0]%6;
+    S.msg=`${S.players[seat].name} đổ được ${S.dice}`;
+    if(moves(seat,S.dice).length)S.phase='move';else{S.msg+=', không đi được';endMove()}
+  } else if(m.t==='move'&&S.phase==='move'&&moves(seat,S.dice).includes(m.i)){
+    const n=target(seat,m.i,S.dice);
+    if(n<=50){const o=at(abs(seat,n));if(o&&o.s!==seat){S.pos[o.s][o.i]=-1;S.msg=`${S.players[seat].name} đá ngựa của ${S.players[o.s].name}!`}}
+    S.pos[seat][m.i]=n;
+    if([53,54,55,56].every(x=>S.pos[seat].includes(x))){S.phase='end';S.msg=`🏆 ${S.players[seat].name} chiến thắng!`}
+    else endMove();
+  } else return;
+  sync();
+}
+const send=m=>isHost?act(0,m):hostConn?.open&&hostConn.send(m);
+
+/* ---- Mạng P2P ---- */
+function sync(){
+  const state={...S,players:S.players.map(p=>p&&{name:p.name,on:p.on})};
+  S.players.forEach((p,s)=>p?.conn?.open&&p.conn.send({t:'state',state,seat:s}));
+  render();
+}
+function onGuest(c){
+  let seat=-1;
+  c.on('data',m=>{
+    if(m.t!=='join')return seat>=0&&act(seat,m);
+    seat=S.players.findIndex(p=>p?.token===m.token);
+    if(seat<0&&S.phase==='lobby')seat=[2,1,3].find(s=>!S.players[s])??-1;
+    if(seat<0){c.send({t:'full'});return}
+    S.players[seat]={name:String(m.name).slice(0,12),token:m.token,conn:c,on:true};
+    sync();
+  });
+  c.on('close',()=>{
+    const p=S.players[seat];if(!p||p.conn!==c)return;
+    S.msg=`${p.name} mất kết nối`;
+    if(S.phase==='lobby')S.players[seat]=null;
+    else{p.on=false;if(S.turn===seat&&S.phase!=='end')nextTurn()}
+    sync();
+  });
+}
+function begin(host,code){
+  const name=$('name').value.trim()||'Người chơi';
+  isHost=host;say('Đang kết nối…');$('create').disabled=$('join').disabled=true;
+  peer=host?new Peer(PRE+code):new Peer();
+  peer.on('open',()=>{
+    $('room').textContent=code;
+    if(host){
+      mySeat=0;S={players:[{name,on:true},null,null,null],pos:[0,1,2,3].map(()=>[-1,-1,-1,-1]),turn:0,phase:'lobby',dice:0,msg:'Gửi link cho bạn bè rồi bấm Bắt đầu.'};
+      peer.on('connection',onGuest);show();render();
+    }else{
+      hostConn=peer.connect(PRE+code,{reliable:true});
+      hostConn.on('open',()=>hostConn.send({t:'join',name,token}));
+      hostConn.on('data',m=>{
+        if(m.t==='full')return say('Phòng đã đầy hoặc ván đã bắt đầu.');
+        S=m.state;mySeat=m.seat;show();render();
+      });
+      hostConn.on('close',()=>{say('Mất kết nối với chủ phòng. Tải lại trang để thử lại.');$('roll').disabled=true});
+    }
+  });
+  peer.on('disconnected',()=>!peer.destroyed&&peer.reconnect());
+  peer.on('error',e=>{
+    say(e.type==='peer-unavailable'?'Không tìm thấy phòng. Kiểm tra lại mã.':'Lỗi kết nối: '+e.type+'. Tải lại trang để thử lại.');
+    if($('game').hidden){peer.destroy();$('create').disabled=$('join').disabled=false}
+  });
+}
+const show=()=>{$('home').hidden=true;$('game').hidden=false};
+
+/* ---- Vẽ bàn cờ ---- */
+function render(){
+  const my=S.turn===mySeat, can=my&&S.phase==='move'?moves(mySeat,S.dice):[];
+  let g='';
+  const sq=(x,y,f)=>g+=`<rect x="${x}" y="${y}" width="1" height="1" fill="${f}" stroke="#8a7a5c" stroke-width=".04"/>`;
+  TRACK.forEach(([x,y],a)=>sq(x,y,a%13?'#fff':COL[a/13]));
+  BASE.forEach(([x,y],s)=>{
+    g+=`<rect x="${x+.3}" y="${y+.3}" width="5.4" height="5.4" rx=".8" fill="${COL[s]}" opacity=".35"/>`;
+    for(let r=1;r<=6;r++){const [a,b]=HOME[s](r);sq(a,b,COL[s]);g+=`<text x="${a+.5}" y="${b+.72}" font-size=".65" text-anchor="middle" fill="#fff">${r}</text>`}
+  });
+  S.pos.forEach((list,s)=>S.players[s]&&list.forEach((p,i)=>{
+    const [x,y]=p<0?[BASE[s][0]+1.5+(i%2)*2,BASE[s][1]+1.5+(i>>1)*2]:p<=50?TRACK[abs(s,p)]:HOME[s](p-50);
+    g+=`<g data-i="${s===mySeat&&can.includes(i)?i:''}" class="${s===mySeat&&can.includes(i)?'mv':''}"><circle cx="${x+.5}" cy="${y+.5}" r=".46" fill="${COL[s]}" stroke="#fff" stroke-width=".08"/><text x="${x+.5}" y="${y+.72}" font-size=".6" text-anchor="middle">🐴</text></g>`;
+  }));
+  $('board').innerHTML=`<svg viewBox="0 0 15 15">${g}</svg>`;
+  $('players').innerHTML='';
+  S.players.forEach((p,s)=>{if(!p)return;const e=document.createElement('span');e.style.background=COL[s];
+    e.textContent=`${S.turn===s&&S.phase!=='lobby'?'▶ ':''}${p.name} (${CN[s]})${s===mySeat?' – bạn':''}${p.on?'':' ⚠'}`;$('players').append(e)});
+  $('start').hidden=!(isHost&&(S.phase==='lobby'||S.phase==='end'));
+  $('roll').disabled=!(my&&S.phase==='roll');
+  $('dice').textContent=S.dice?'⚀⚁⚂⚃⚄⚅'[S.dice-1]:'';
+  say(S.msg+(my&&S.phase==='move'?' — bấm vào quân viền đứt để đi.':''));
+}
+
+$('create').onclick=()=>begin(true,Math.random().toString(36).slice(2,7).toUpperCase().padEnd(5,'X'));
+$('join').onclick=()=>{const c=$('code').value.trim().toUpperCase();c?begin(false,c):say('Nhập mã phòng trước.')};
+$('start').onclick=()=>send({t:'start'});
+$('roll').onclick=()=>send({t:'roll'});
+$('board').onclick=e=>{const i=e.target.closest('[data-i]')?.dataset.i;if(i)send({t:'move',i:+i})};
+$('copy').onclick=()=>{const u=location.origin+location.pathname+'?room='+$('room').textContent;navigator.clipboard.writeText(u).catch(()=>prompt('Link mời:',u))};
+$('code').value=new URLSearchParams(location.search).get('room')||'';
+</script>
+</body>
+</html>
