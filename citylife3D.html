@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phố Nhỏ: xã hội NPC</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e7eef0;--card:#fff;--ink:#17323a;--line:#b9cbd0;--go:#f2b705;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#10242b;--card:#19343d;--ink:#e8f1f2;--line:#365660;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;padding:12px;background:var(--bg);color:var(--ink);font:14px/1.5 'Be Vietnam Pro',system-ui,sans-serif}
+h1{font-size:26px;margin:0}h2{font-size:15px;margin:0 0 6px}
+main{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(250px,1fr);gap:12px;max-width:1280px;margin:auto}
+@media(max-width:760px){main{grid-template-columns:1fr}}
+#map{touch-action:none;height:auto;aspect-ratio:3/2}canvas{width:100%;border-radius:12px;cursor:pointer;display:block}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px}
+button{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:6px;padding:4px 9px;margin:2px;cursor:pointer}
+button:hover,button.on{background:var(--go);color:#17323a}
+#log{max-height:170px;overflow:auto}#event{border:2px solid var(--go)}
+</style>
+</head>
+<body>
+<main>
+<div>
+  <h1>Phố Nhỏ</h1>
+  <div id="stat"></div>
+  <div id="speed"></div>
+  <canvas id="map" width="800" height="520" aria-label="Bản đồ thành phố"></canvas>
+  <button id="focusBtn">🔍 Nhìn gần người đang chọn</button>
+  <section><h2>Nhật ký thành phố</h2><div id="log"></div></section>
+</div>
+<div>
+  <section id="event" hidden></section>
+  <section id="share"><button id="shareBtn">🔗 Chia sẻ trực tiếp</button><div id="net" style="word-break:break-all"></div></section>
+  <section><h2>Học tăng cường</h2><canvas id="chart" width="300" height="70"></canvas><div id="avg"></div><button id="trainBtn">⚡ Huấn luyện nhanh 30 ngày</button></section>
+  <section><h2>Ngoài thành phố</h2><div id="away"></div></section>
+  <section><h2>Cư dân</h2><div id="people"></div></section>
+  <section><div id="info"></div><div id="acts"></div></section>
+  <section id="cityBox"><h2>Quyết định cho thành phố</h2><div id="city"></div></section>
+</div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id), rnd=n=>Math.random()*n|0, pick=a=>a[rnd(a.length)], clamp=v=>Math.max(0,Math.min(100,v));
+const NAMES=['An','Bình','Chi','Dũng','Hà','Khoa','Lan','Minh','Ngọc','Phúc','Quỳnh','Sơn','Trang','Vy','Tuấn','Mai','Huy','Thảo','Long','Yến'];
+const FACES=['👩','👨','🧑','👧','👦','👵','👴','🧔'];
+const TRAITS={'hướng ngoại':1.6,'trầm tính':.6,'vui tính':1.3,'chăm chỉ':.9,'mơ mộng':1};
+const JOBS={'Kỹ sư':['office',60],'Đầu bếp':['cafe',45],'Giáo viên':['school',45],'Bác sĩ':['clinic',65],'Công nhân':['factory',40]};
+const BASE={office:[30,30,'🏢 Công ty'],school:[190,30,'🏫 Trường'],clinic:[350,30,'🏥 Trạm xá'],factory:[510,30,'🏭 Xưởng'],cafe:[670,30,'☕ Quán cà phê'],
+h0:[30,400,'🏠 Nhà xanh'],h1:[160,400,'🏡 Nhà vườn'],h2:[290,400,'🏘️ Khu tập thể'],h3:[420,400,'🏠 Nhà gạch'],square:[590,400,'⛲ Quảng trường']};
+const EXTRA={park:[40,145,'🌳 Công viên',300],cinema:[250,145,'🎬 Rạp phim',500],gym:[460,145,'🏋️ Phòng tập',350],library:[650,145,'📚 Thư viện',300]};
+let S,fast=false;
+function newNPC(){
+  const used=S.npcs.map(n=>n.name), name=pick(NAMES.filter(n=>!used.includes(n)));
+  const n={id:S.npcs.length,name,face:pick(FACES),trait:pick(Object.keys(TRAITS)),job:pick(Object.keys(JOBS)),home:'h'+rnd(4),
+    money:50+rnd(100),energy:80,fun:60,social:60,dx:rnd(70)-35,dy:rnd(24)-12,off:rnd(10)/10,at:null,plan:'',say:'',sayT:0,path:[],q:{},s:null,a:0,steps:0,grp:rnd(3),debt:0,sick:0,biz:null,poor:0,ban:0,away:null};
+  [n.x,n.y]=spot(n,n.home); n.at=n.home; S.npcs.push(n);
+}
+function fresh(){S={t:360,fund:400,tax:10,hours:8,rain:false,festival:0,built:[],npcs:[],bond:{},log:[],ev:null,hist:[],zone:0,lots:Array.from({length:12},()=>({own:null,house:false,ask:0,tenant:null}))};for(let i=0;i<12;i++)newNPC();say('Thành phố thức dậy.')}
+const GROUPS=[['⚽ Hội bóng đá','square','#e4572e'],['📖 Hội đọc sách','cafe','#2e86ab'],['🍲 Hội nấu ăn','square','#8a4fbd']];
+const lotXY=i=>[30+i%6*128,510+(i/6|0)*105];
+const owner=i=>S.npcs[S.lots[i].own];
+function place(k){if(k[0]!=='z')return BASE[k]||EXTRA[k];const i=+k.slice(1),L=S.lots[i],o=owner(i);return[...lotXY(i),o?(L.house?'🏡 ':'🚩 ')+o.name+(L.tenant!==null?' 🔑':'')+(L.ask?' $'+L.ask:''):'Đất trống']}
+const ids=()=>[...Array(S.zone*6).keys()];
+const owned=n=>ids().filter(i=>S.lots[i].own===n.id);
+const livesOwn=n=>n.home[0]==='z'&&S.lots[+n.home.slice(1)].own===n.id;
+function moveTo(n,k){n.home=k;n.plan='';n.s=null}
+function evict(i){S.npcs.forEach(n=>{if(n.home==='z'+i)moveTo(n,'h'+rnd(4))});S.lots[i].tenant=null}
+function afford(n,price){
+  const need=price+10-n.money;
+  if(need<=0)return true;
+  if(n.debt>0||n.ban>S.t||n.money<price*.3)return false;
+  n.money+=need;n.debt+=need;say(`🏦 ${n.name} vay ngân hàng $${need|0}.`);return true;
+}
+function buy(n){
+  if(n.away)return false;
+  const mine=owned(n),bare=mine.find(i=>!S.lots[i].house);
+  if(bare!==undefined){if(!afford(n,250))return false;n.money-=250;S.lots[bare].house=true;S.lots[bare].ask=0;say(`🏡 ${n.name} xây xong nhà.`);if(!livesOwn(n)){if(n.home[0]==='z')S.lots[+n.home.slice(1)].tenant=null;moveTo(n,'z'+bare)}return true}
+  if(mine.length&&(mine.length>=3||n.money<250))return false;
+  const sale=ids().find(i=>S.lots[i].ask&&S.lots[i].own!==n.id);
+  if(sale!==undefined&&afford(n,S.lots[sale].ask)){
+    const L=S.lots[sale],o=owner(sale);n.money-=L.ask;o.money+=L.ask;evict(sale);
+    say(`🤝 ${n.name} mua ${L.house?'nhà':'đất'} của ${o.name} giá $${L.ask}.`);L.own=n.id;L.ask=0;
+    if(L.house&&!livesOwn(n))moveTo(n,'z'+sale);return true;
+  }
+  const i=ids().find(i=>S.lots[i].own===null);
+  if(i===undefined||!afford(n,120))return false;
+  n.money-=120;S.lots[i].own=n.id;say(`🚩 ${n.name} mua một lô đất.`);return true;
+}
+function sell(n){
+  const list=owned(n).filter(i=>!S.lots[i].ask),i=list.find(i=>n.home!=='z'+i)??list[0];
+  if(i===undefined)return false;
+  S.lots[i].ask=S.lots[i].house?300:130;say(`💲 ${n.name} rao bán ${S.lots[i].house?'nhà':'đất'} giá $${S.lots[i].ask}.`);return true;
+}
+function rent(n){
+  for(const i of owned(n)){
+    const L=S.lots[i];
+    if(!L.house||L.ask||L.tenant!==null||n.home==='z'+i)continue;
+    const t=S.npcs.find(m=>m!==n&&m.home[0]==='h'&&m.money>=30&&!m.away);
+    if(t){L.tenant=t.id;moveTo(t,'z'+i);say(`🔑 ${t.name} thuê nhà của ${n.name}, $6/ngày.`)}
+  }
+}
+const SHOPS=['Tiệm bánh','Tiệm tóc','Tạp hóa','Tiệm sửa xe','Quán trà sữa'];
+function openBiz(n){
+  if(n.biz||n.away||!afford(n,150))return false;
+  n.money-=150;n.biz={name:pick(SHOPS),total:0};say(`🏪 ${n.name} mở ${n.biz.name}.`);return true;
+}
+function bankrupt(n){
+  owned(n).forEach(i=>{evict(i);S.lots[i]={own:null,house:false,ask:0,tenant:null}});
+  if(n.home[0]==='z'){S.lots[+n.home.slice(1)].tenant=null;moveTo(n,'h'+rnd(4))}
+  n.biz=null;n.debt=0;n.money=20;n.fun=10;n.poor=0;n.ban=S.t+14400;say(`📉 ${n.name} phá sản: mất cửa hàng, nhà đất và bị cấm vay 10 ngày.`);
+}
+function finance(n){
+  if(n.biz){
+    let v=rnd(71)-30-(S.rain?6:0)-(S.tax-10)/3+(S.festival?20:0);
+    if(Math.random()<.03){v-=150;say(`🔥 ${n.biz.name} của ${n.name} gặp sự cố, lỗ nặng.`)}
+    n.biz.total+=v;n.money+=v;if(n.money<0){n.debt-=n.money;n.money=0}
+  }
+  for(const i of ids()){
+    const L=S.lots[i];if(L.own!==n.id||L.tenant===null)continue;
+    const t=S.npcs[L.tenant];if(t.away)continue;
+    if(t.money>=6){t.money-=6;n.money+=6}else{say(`${t.name} không trả nổi tiền thuê, phải dọn đi.`);evict(i)}
+  }
+  n.poor=n.debt>0&&n.money<12?n.poor+1:0;
+  if(n.debt>400||n.poor>=5){bankrupt(n);return}
+  if(n.debt>150||n.money<10&&n.debt>0)sell(n);
+  rent(n);
+  if(!n.biz&&n.money>=100&&Math.random()<.04)openBiz(n);
+}
+function fallIll(n){if(!n.sick&&!n.away){n.sick=4;say(`🤒 ${n.name} bị bệnh.`)}}
+function health(n,m){
+  if(!n.sick)return;
+  if(m===540&&n.money>=20)go(n,'clinic',true);
+  if(m===660&&n.at==='clinic'){n.money-=20;S.fund+=5;n.sick=0;n.energy=clamp(n.energy+30);say(`💊 ${n.name} đi khám và đã khỏi.`)}
+}
+const CITIES=['Biển Xanh','Đồi Thông'],TRIPS=['Đà Lạt','Phú Quốc','Hội An','Berlin'];
+function leave(n,type){
+  if(n.away)return;
+  if(n.sick){say(`${n.name} đang bệnh, chưa đi được.`);return}
+  if(type==='trip'){if(n.money<60){say(`${n.name} chưa đủ $60 để du lịch.`);return}n.money-=60}
+  const days=type==='trip'?2+rnd(2):5+rnd(5),to=pick(type==='trip'?TRIPS:CITIES);
+  n.away={type,to,days,until:S.t+days*1440};n.path=[];n.s=null;n.say='';
+  say(type==='trip'?`✈️ ${n.name} đi du lịch ${to}.`:`🚌 ${n.name} chuyển sang thành phố ${to} làm việc.`);
+}
+function comeback(n){
+  const a=n.away;n.away=null;n.lock=0;n.energy=80;
+  if(a.type==='trip'){n.fun=n.social=100}else n.money+=a.days*30;
+  [n.x,n.y]=spot(n,n.home);n.at=n.plan=n.home;n.path=[];
+  say(`🏠 ${n.name} từ ${a.to} trở về${a.type==='move'?', mang theo tiền tiết kiệm':''}.`);
+}
+function daily(){
+  for(const n of S.npcs){
+    finance(n);
+    if(n.sick&&!--n.sick)say(`${n.name} đã tự khỏi bệnh.`);
+    if(Math.random()<(n.energy<30?.08:.02))fallIll(n);
+    if(n.debt>0){n.debt*=1.005;const p=Math.min(n.debt,15,Math.max(0,n.money-10));n.money-=p;n.debt-=p;S.fund+=p*.02;if(n.debt<1){n.debt=0;say(`✅ ${n.name} đã trả hết nợ.`)}}
+    if(n.away)continue;
+    if(Math.random()<.25)buy(n);
+    if(n.money>=90&&Math.random()<.06)leave(n,'trip');
+    else if(Math.random()<(n.money<20?.05:.008))leave(n,'move');
+  }
+}
+function meet(){
+  const g=Math.floor(S.t/1440)%3,mem=S.npcs.filter(n=>n.grp===g&&!n.away);
+  if(mem.length<2)return;
+  mem.forEach(n=>go(n,GROUPS[g][1],true));
+  mem.forEach((a,i)=>mem.slice(i+1).forEach(b=>change(a,b,2)));
+  say(`${GROUPS[g][0]} họp mặt (${mem.length} người).`);
+}
+function spot(n,k){const p=place(k);return[p[0]+50+n.dx,p[1]+55+n.dy]}
+function say(m){if(fast)return;const d=Math.floor(S.t/1440)+1,h=Math.floor(S.t/60)%24;S.log.unshift(`Ngày ${d}, ${h}h: ${m}`);S.log.length=Math.min(S.log.length,60)}
+function go(n,k,force){
+  n.plan=k; if(force){n.lock=S.t+180;n.s=null}
+  const[x,y]=spot(n,k); n.at=null; n.target=k; n.path=[[n.x,270+n.dy],[x,270+n.dy],[x,y]];
+}
+const key=(a,b)=>Math.min(a,b)+'-'+Math.max(a,b);
+const bond=(a,b)=>S.bond[key(a,b)]||0;
+const friends=n=>S.npcs.filter(m=>m!==n&&bond(n.id,m.id)>=40).sort((a,b)=>bond(n.id,b.id)-bond(n.id,a.id));
+const ACTS=['Về nhà','Đi làm','Cà phê','Thăm bạn','Đi chơi'];
+const well=n=>[n.energy,n.fun,n.social,Math.min(100,n.money/2)].reduce((t,v)=>t+Math.sqrt(v),0)*2.5;
+const hour=()=>S.t/60%24, night=()=>hour()>=22||hour()<6;
+const workTime=()=>Math.floor(S.t/1440)%7<5&&hour()>=8&&hour()<8+S.hours;
+const eps=n=>Math.max(.05,.4*.995**n.steps);
+function stateOf(n){
+  const v=[n.energy,n.fun,n.social,n.money/2],low=Math.min(...v),need=low<45?v.indexOf(low):4;
+  return[need,night()?0:workTime()?1:hour()<18?2:3,S.rain?1:0].join('');
+}
+function target(n,a){
+  if(a===0)return n.home;
+  if(a===1)return JOBS[n.job][0];
+  if(a===2)return'cafe';
+  if(a===3)return(friends(n)[0]||pick(S.npcs.filter(m=>m!==n))).home;
+  return S.festival&&hour()>=17?'square':pick(['square',...S.built.filter(k=>!(S.rain&&k==='park'))]);
+}
+function learn(n){
+  const st=stateOf(n),row=n.q[st]||(n.q[st]=[night()?2:0,workTime()?2:0,0,0,0]);
+  if(n.s!==null){const old=n.q[n.s][n.a];n.q[n.s][n.a]=old+.15*((well(n)-65)/10+.9*Math.max(...row)-old);n.steps++}
+  const best=Math.max(...row);
+  const a=Math.random()<eps(n)?rnd(5):pick([0,1,2,3,4].filter(i=>row[i]===best));
+  const same=n.s!==null&&a===n.a;n.s=st;n.a=a;
+  if(!same){const k=target(n,a);if(k!==n.plan)go(n,k)}
+}
+const WX=['☀️ Nắng','☁️ Nhiều mây','🌧️ Mưa','⛈️ Bão'],SEASONS=['Xuân','Hạ','Thu','Đông'];
+const CLIMATE=[[.45,.3,.22,.03],[.4,.2,.3,.1],[.25,.35,.3,.1],[.35,.4,.23,.02]];
+const season=()=>Math.floor(S.t/43200)%4;
+const wstate=()=>[season(),S.w,S.moist<35?0:S.moist>65?2:1].join('');
+function weather(){
+  S.wq??={};S.w??=0;S.moist??=50;
+  const st=wstate(),q=S.wq[st]||(S.wq[st]=[0,0,0,0]),e=q.map(v=>Math.exp(v*4));
+  let r=Math.random()*e.reduce((a,b)=>a+b),a=0;while(a<3&&(r-=e[a])>0)a++;
+  if(Math.random()<.02)a=rnd(4);
+  const prev=S.w,sn=season();S.w=a;S.moist=clamp(S.moist+[-7,-3,10,22][a]);S.rain=a>1;
+  const reward=Math.log(CLIMATE[sn][a]*4)-((S.moist-50)/30)**2+(a===prev?.2:0)-(a===3&&prev===3?1:0);
+  const next=S.wq[wstate()]||[0,0,0,0];
+  q[a]+=.12*(reward+.6*Math.max(...next)-q[a]);
+  if(a===3){say('⛈️ Bão đổ vào thành phố.');S.npcs.forEach(n=>{if(Math.random()<.08)fallIll(n)})}
+}
+function tick(){
+  S.t++;
+  const m=S.t%1440;
+  if(m===1080)meet();
+  if(m===0){daily();if(S.festival>0)S.festival--;weather();S.hist.push(S.npcs.reduce((t,n)=>t+well(n),0)/S.npcs.length);if(S.hist.length>90)S.hist.shift();if(!fast)save()}
+  if(m===600&&!fast&&!S.ev&&Math.random()<.7)makeEvent();
+  for(const n of S.npcs){
+    if(n.away){if(S.t>=n.away.until)comeback(n);continue}
+    health(n,m);
+    if(S.t%90===n.id*7%90&&!n.path.length&&!(n.lock>S.t))learn(n);
+    if(n.sayT>0&&!--n.sayT)n.say='';
+    n.energy=clamp(n.energy-.04);n.fun=clamp(n.fun-.025);n.social=clamp(n.social-.025);n.money=Math.max(0,n.money-.015);
+    if(n.path.length){
+      const[tx,ty]=n.path[0],d=Math.hypot(tx-n.x,ty-n.y);
+      if(d<=20){n.x=tx;n.y=ty;n.path.shift();if(!n.path.length)n.at=n.target}
+      else{n.x+=(tx-n.x)/d*20;n.y+=(ty-n.y)/d*20}
+      continue;
+    }
+    if(n.at===n.home)n.energy=clamp(n.energy+(night()?.25:.15));
+    else if(n.at===JOBS[n.job][0]&&workTime()&&!n.sick){const pay=JOBS[n.job][1]/480;n.money+=pay*(1-S.tax/100);S.fund+=pay*S.tax/100;n.social=clamp(n.social+.03)}
+    else if(n.at==='cafe'){if(n.money>1){n.money-=.06;n.fun=clamp(n.fun+.15);n.social=clamp(n.social+.1)}}
+    else if(n.at[0]==='h'||n.at[0]==='z'){n.social=clamp(n.social+.2);n.fun=clamp(n.fun+.1)}
+    else if(n.at==='square'||EXTRA[n.at]){n.fun=clamp(n.fun+.25);if(n.at==='gym')n.energy=clamp(n.energy+.07)}
+  }
+  if(S.t%20===0)socialize();
+}
+function socialize(){
+  const free=S.npcs.filter(n=>!n.away&&n.at&&n.energy>20).sort(()=>Math.random()-.5),done=new Set();
+  for(const a of free){
+    if(done.has(a))continue;
+    const b=free.find(b=>b!==a&&!done.has(b)&&b.at===a.at); if(!b||Math.random()>.4*TRAITS[a.trait])continue;
+    done.add(a).add(b);
+    const bad=Math.random()<.08;
+    change(a,b,bad?-8:2+TRAITS[b.trait]*2);
+    a.say=bad?'💢':pick(['Chào bạn!','Ăn gì chưa?','Haha 😄','Dạo này sao?','Đi chơi không?']);b.say=bad?'😤':pick(['👋','Ừ nhỉ!','Vui ghê','😊']);
+    a.sayT=b.sayT=25;a.social=clamp(a.social+8);b.social=clamp(b.social+8);
+  }
+}
+function change(a,b,v){
+  const k=key(a.id,b.id),old=S.bond[k]||0,now=clamp(old+v);S.bond[k]=now;
+  if(old<40&&now>=40)say(`🤝 ${a.name} và ${b.name} đã thành bạn.`);
+  if(old<75&&now>=75)say(`💛 ${a.name} và ${b.name} thành bạn thân.`);
+  if(v<0)say(`💢 ${a.name} và ${b.name} cãi nhau.`);
+}
+function makeEvent(){
+  const[a,b]=[...S.npcs].sort(()=>Math.random()-.5);
+  S.ev=pick([
+    {q:`${a.name} muốn mở tiệc và xin thành phố hỗ trợ $80.`,o:[['Hỗ trợ','party',a.id],['Từ chối','refuse',a.id]]},
+    {q:`${a.name} và ${b.name} đang giận nhau.`,o:[['Hòa giải','peace',a.id,b.id],['Để họ tự lo','fight',a.id,b.id]]},
+    {q:`${a.name} kiệt sức vì công việc.`,o:[['Cho nghỉ, đi chơi','rest',a.id],['Thưởng $50 để làm tiếp','bonus',a.id]]}]);
+  drawEvent();
+}
+function resolve([label,type,i,j]){
+  const a=S.npcs[i],b=S.npcs[j];
+  if(type==='party'){if(S.fund<80)say('Quỹ không đủ để mở tiệc.');else{S.fund-=80;S.npcs.forEach(n=>{go(n,a.home,true);n.fun=clamp(n.fun+20)});say(`🎉 Cả phố đến nhà ${a.name} dự tiệc.`)}}
+  if(type==='refuse'){a.fun=clamp(a.fun-20);say(`${a.name} hơi buồn vì bị từ chối.`)}
+  if(type==='peace'){change(a,b,15);go(a,'cafe',true);go(b,'cafe',true);say(`${a.name} và ${b.name} hẹn nhau ở quán cà phê.`)}
+  if(type==='fight')change(a,b,-20);
+  if(type==='rest'){go(a,S.built.includes('park')?'park':'square',true);a.energy=80;a.fun=90;say(`${a.name} được nghỉ xả hơi.`)}
+  if(type==='bonus'){if(S.fund>=50){S.fund-=50;a.money+=50;a.energy=clamp(a.energy-20);say(`${a.name} nhận thưởng và làm tiếp.`)}else say('Quỹ không đủ tiền thưởng.')}
+  S.ev=null;drawEvent();save();
+}
+function btn(box,label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{fn(b);panel();save()};$(box).append(b);return b}
+function drawEvent(){const e=$('event');e.hidden=!S.ev;e.innerHTML='';if(S.ev){e.textContent=S.ev.q;e.append(document.createElement('br'));S.ev.o.forEach(o=>btn('event',o[0],()=>resolve(o)))}}
+let sel=0,speed=4;
+const me=()=>S.npcs[sel];
+[['⏸ Dừng',0],['▶ Chậm',2],['Vừa',6],['Nhanh',30]].forEach(([l,v])=>btn('speed',l,b=>{speed=v;[...$('speed').children].forEach(c=>c.classList.toggle('on',c===b))}));
+btn('acts','Rủ đi chơi',()=>{const n=me(),f=friends(n)[0],k=S.built.length?pick(S.built):'square';go(n,k,true);if(f)go(f,k,true);say(`${n.name} đi chơi${f?' cùng '+f.name:''}.`)});
+btn('acts','Giới thiệu bạn mới',()=>{const n=me(),m=pick(S.npcs.filter(x=>x!==n));change(n,m,15);go(n,'cafe',true);go(m,'cafe',true);say(`Bạn giới thiệu ${n.name} với ${m.name}.`)});
+btn('acts','Tặng $30 (quỹ)',()=>{if(S.fund>=30){S.fund-=30;me().money+=30;me().fun=clamp(me().fun+10)}else say('Quỹ không đủ.')});
+btn('acts','🏦 Mua đất / xây nhà',()=>{if(!buy(me()))say(`${me().name} chưa mua được: cần lô trống, đủ vốn 30% và không còn nợ.`)});
+btn('acts','✈️ Đi du lịch',()=>leave(me(),'trip'));
+btn('acts','🚌 Sang thành phố khác',()=>leave(me(),'move'));
+btn('acts','📞 Gọi về',()=>{if(me().away){me().away.days=Math.max(0,Math.floor((S.t-me().away.until)/1440)+me().away.days);comeback(me())}});
+btn('acts','💊 Đi khám',()=>{const n=me();if(!n.sick)say(`${n.name} đang khỏe.`);else if(n.money<20)say(`${n.name} không đủ $20 khám bệnh.`);else go(n,'clinic',true)});
+btn('acts','💲 Rao bán nhà/đất',()=>{if(!sell(me()))say(`${me().name} không có gì để bán.`)});
+btn('acts','🏪 Mở kinh doanh',()=>{if(!openBiz(me()))say(`${me().name} chưa mở được (cần đủ vốn hoặc đã có cửa hàng).`)});
+btn('acts','Đổi hội nhóm',()=>{me().grp=(me().grp+1)%3});
+btn('acts','Đổi nghề',()=>{const n=me(),j=Object.keys(JOBS);n.job=j[(j.indexOf(n.job)+1)%j.length];n.slot='';say(`${n.name} chuyển sang làm ${n.job}.`)});
+btn('acts','Cho về nhà ngủ',()=>go(me(),me().home,true));
+Object.entries(EXTRA).forEach(([k,v])=>btn('city',`Xây ${v[2]} $${v[3]}`,()=>{if(S.built.includes(k))say(v[2]+' đã có rồi.');else if(S.fund<v[3])say('Quỹ chưa đủ để xây '+v[2]);else{S.fund-=v[3];S.built.push(k);say('Khánh thành '+v[2])}}));
+btn('city','🎊 Lễ hội $150',()=>{if(S.fund>=150&&!S.festival){S.fund-=150;S.festival=1;say('Tối nay có lễ hội ở quảng trường!')}else say('Chưa tổ chức được lễ hội.')});
+btn('city','🗺️ Mở rộng thành phố $300',()=>{if(S.zone>=2)say('Đã mở rộng tối đa.');else if(S.fund<300)say('Quỹ chưa đủ để mở rộng.');else{S.fund-=300;S.zone++;say('🗺️ Khu dân cư mới mở bán 6 lô đất.')}});
+btn('city','🦠 Dịch cúm',()=>S.npcs.forEach(n=>{if(Math.random()<.5)fallIll(n)}));
+btn('city','👥 Họp nhóm ngay',meet);
+btn('city','Thuế +5%',()=>S.tax=Math.min(50,S.tax+5));btn('city','Thuế −5%',()=>S.tax=Math.max(0,S.tax-5));
+btn('city','Ngày làm 6/8/10 giờ',()=>{S.hours=S.hours>=10?6:S.hours+2});
+btn('city','🌧 Mưa / tạnh',()=>{S.w=S.rain?0:2;S.rain=!S.rain});
+btn('city','Đón cư dân mới',()=>{if(S.npcs.length<20){newNPC();say(S.npcs.at(-1).name+' chuyển đến.');list()}});
+btn('city','Chơi lại từ đầu',b=>{if(b.textContent==='Bấm lần nữa để xóa'){sel=0;fresh();list();drawEvent();b.textContent='Chơi lại từ đầu'}else b.textContent='Bấm lần nữa để xóa'});
+function list(){$('people').innerHTML='';S.npcs.forEach(n=>btn('people',(isF(n)?'👩':'👨')+' '+n.name,()=>sel=n.id))}
+function panel(){
+  chart();
+  const n=me(),h=Math.floor(S.t/60)%24,mm=String(S.t%60).padStart(2,'0'),d=Math.floor(S.t/1440);
+  $('stat').textContent=`Ngày ${d+1} (${d%7<5?'đi làm':'cuối tuần'}), ${h}:${mm}. Mùa ${SEASONS[season()]}, ${WX[S.w||0]}, độ ẩm đất ${(S.moist??50)|0}%. Quỹ $${S.fund|0}, thuế ${S.tax}%, làm ${S.hours} giờ.`;
+  const doing=n.path.length?'đang đi đến':n.at===n.home?(h>=22||h<6?'đang ngủ ở':'đang nghỉ ở'):'đang ở';
+  $('away').textContent=S.npcs.filter(n=>n.away).map(n=>`${n.name}: ${n.away.to} (còn ${Math.ceil((n.away.until-S.t)/1440)} ngày)`).join(', ')||'Mọi người đều ở nhà.';
+  $('info').innerHTML=`<h2>${isF(n)?'👩':'👨'} ${n.name}, ${n.job}</h2>${isF(n)?'Nữ':'Nam'}, ${MOODS[mood(n)]}. Tính ${n.trait}, ${doing} ${place(n.plan||n.home)[2]}<br>${GROUPS[n.grp][0]}<br>Tiền $${n.money|0}, nợ $${Math.ceil(n.debt)}, có ${owned(n).filter(i=>S.lots[i].house).length} nhà, ${owned(n).filter(i=>!S.lots[i].house).length} lô đất${n.sick?' · 🤒 đang bệnh':''}${n.biz?' · 🏪 '+n.biz.name+' (lãi/lỗ $'+(n.biz.total|0)+')':''}${n.away?' · đang ở '+n.away.to:''}<br>Sức lực ${n.energy|0}, niềm vui ${n.fun|0}, giao lưu ${n.social|0}<br>Bạn bè: ${friends(n).map(f=>f.name+' '+(bond(n.id,f.id)|0)).join(', ')||'chưa có'}<br>Đã học ${n.steps} lần, khám phá ${Math.round(eps(n)*100)}%<br>Điểm Q lúc này: ${((VIEW?n.row:n.q[n.s])||[]).map((v,i)=>ACTS[i]+' '+v.toFixed(1)).join(', ')||'đang theo lệnh'}`;
+  $('log').innerHTML=S.log.map(l=>`<div>${l}</div>`).join('');
+}
+const T=window.THREE;let R,scene,cam,sun,amb,town,rain,clouds,sig='',yaw=0,pitch=.85,dist=900,focus=false,near=180;
+const people=[],tex={};
+const mat=c=>new T.MeshLambertMaterial({color:c});
+function mesh(g,c,x,y,z,parent){const m=new T.Mesh(g,mat(c));m.position.set(x,y,z);parent.add(m);return m}
+const box=(w,h,d,c,x,y,z,p)=>mesh(new T.BoxGeometry(w,h,d),c,x,y,z,p);
+function label(t){
+  if(!tex[t]){const cv=document.createElement('canvas');cv.width=256;cv.height=48;const g=cv.getContext('2d');g.font='bold 24px sans-serif';g.textAlign='center';g.lineWidth=5;g.strokeStyle='#fff';g.strokeText(t,128,32);g.fillStyle='#17323a';g.fillText(t,128,32);tex[t]=new T.SpriteMaterial({map:new T.CanvasTexture(cv),depthTest:false})}
+  return tex[t];
+}
+function sprite(t,y,p){const sp=new T.Sprite(label(t));sp.scale.set(96,18,1);sp.position.y=y;p.add(sp);return sp}
+function init3D(){
+  R=new T.WebGLRenderer({canvas:$('map'),antialias:true});
+  scene=new T.Scene();cam=new T.PerspectiveCamera(45,1.5,1,5000);
+  sun=new T.DirectionalLight(0xfff2d0,.8);amb=new T.AmbientLight(0xffffff,.5);scene.add(sun,amb);
+  box(1000,4,900,0x8fbf7f,0,-3,0,scene);box(860,2,48,0x5b6b71,0,0,-76,scene);
+  for(let x=-400;x<430;x+=50)box(24,1,3,0xf2b705,x,2,-76,scene);
+  town=new T.Group();scene.add(town);
+  const pts=[];for(let i=0;i<1500;i++)pts.push(rnd(900)-450,rnd(400),rnd(800)-400);
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pts,3));
+  rain=new T.Points(g,new T.PointsMaterial({color:0x7fb2e5,size:3}));scene.add(rain);
+  clouds=new T.Group();scene.add(clouds);
+  for(let i=0;i<9;i++){const k=new T.Group();k.position.set(rnd(900)-450,330+rnd(60),rnd(600)-300);for(let j=0;j<4;j++)mesh(new T.SphereGeometry(20+rnd(14),8,8),0xdde4ea,j*24-36,rnd(10),rnd(14),k);clouds.add(k)}
+}
+function building(k){
+  const p=place(k),g=new T.Group();g.position.set(p[0]+52-400,0,p[1]+45-350);town.add(g);
+  const lot=k[0]==='z'?S.lots[+k.slice(1)]:null;
+  box(105,2,90,lot?0xd9c79a:0xc9d5da,0,0,0,g);
+  if(k==='park'){for(let i=0;i<6;i++){const x=(i%3)*34-34,z=i<3?-28:5;box(5,16,5,0x7a5230,x,8,z,g);mesh(new T.ConeGeometry(14,30,8),0x2f7d4a,x,30,z,g)}}
+  else if(k==='square'){mesh(new T.CylinderGeometry(24,28,10,16),0x9aaab0,0,5,-10,g);mesh(new T.ConeGeometry(8,34,8),0x6ec3e8,0,26,-10,g)}
+  else if(!lot||lot.house){
+    const home=k[0]==='h'||lot,h=home?30:55;
+    box(68,h,44,home?0xf6d7b8:0xdce6f2,0,h/2,-18,g);
+    const roof=mesh(new T.ConeGeometry(50,24,4),home?0xb5523b:0x41657a,0,h+12,-18,g);roof.rotation.y=Math.PI/4;roof.scale.z=.7;
+    box(12,18,2,0x5a3b28,0,9,5,g);
+  }
+  sprite(p[2],k==='park'?62:lot&&!lot.house?22:92,g);
+}
+const FEMALE=['Chi','Hà','Lan','Ngọc','Quỳnh','Trang','Vy','Mai','Thảo','Yến'];
+const isF=n=>FEMALE.includes(n.name);
+const MOODS={sleep:'đang ngủ 😴',sick:'bị ốm 🤒',angry:'đang giận 😠',tired:'mệt mỏi 🥱',sad:'buồn lo 😟',happy:'vui vẻ 😄',normal:'bình thường 🙂'};
+const mood=n=>!n.path.length&&n.at===n.home&&night()?'sleep':n.sick?'sick':n.say==='💢'||n.say==='😤'?'angry':n.energy<25?'tired':n.fun<25||n.debt>150?'sad':well(n)>80?'happy':'normal';
+const faces={};
+function faceMat(m,f){
+  const key=m+f;if(faces[key])return faces[key];
+  const cv=document.createElement('canvas');cv.width=cv.height=64;const g=cv.getContext('2d');
+  g.strokeStyle=g.fillStyle='#2b1b14';g.lineWidth=3;g.lineCap='round';
+  const line=(a,b,c,d)=>{g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke()};
+  for(const[x,d]of[[20,1],[44,-1]]){
+    if(m==='sleep'||m==='happy'){g.beginPath();g.arc(x,28,6,m==='happy'?Math.PI:0,m==='happy'?2*Math.PI:Math.PI);g.stroke()}
+    else if(m==='sick'){line(x-5,23,x+5,31);line(x+5,23,x-5,31)}
+    else{g.beginPath();g.arc(x,28,4,0,7);g.fill();if(m==='tired')line(x-6,25,x+6,25)}
+    if(f)line(x-5*d,24,x-9*d,20);
+    if(m==='angry')line(x-7*d,14,x+6*d,21);else if(m==='sad')line(x-7*d,20,x+6*d,14);else if(!f)line(x-7,18,x+7,18);
+  }
+  if(f||m==='happy'){g.strokeStyle='#c2334d';g.lineWidth=f?4:3}
+  g.beginPath();
+  if(m==='happy')g.arc(32,41,11,0,Math.PI);else if(m==='sad'||m==='angry'||m==='sick')g.arc(32,54,9,Math.PI,2*Math.PI);else if(m==='tired')g.arc(32,47,5,0,7);else if(m==='sleep'){g.moveTo(27,46);g.lineTo(37,46)}else g.arc(32,40,10,.5,2.6);
+  g.stroke();
+  if(m==='sick'||f){g.fillStyle=m==='sick'?'#d9443c':'#f28b9a88';for(const x of m==='sick'?[32]:[11,53]){g.beginPath();g.arc(x,39,5,0,7);g.fill()}}
+  return faces[key]=new T.MeshBasicMaterial({map:new T.CanvasTexture(cv),transparent:true});
+}
+function person(n){
+  const g=new T.Group(),f=isF(n),fig=g.fig=new T.Group();g.add(fig);scene.add(g);fig.scale.setScalar(1.5);
+  const hair=[0x2b1b14,0x4a2c17,0x111111,0x7a4a21][n.id%4];
+  g.legs=[-3,3].map(x=>box(3,10,3,f?0xf1c27d:0x2f3e56,x,5,0,fig));
+  g.body=f?mesh(new T.ConeGeometry(8,16,12),0xffffff,0,17,0,fig):box(12,13,7,0xffffff,0,16.5,0,fig);
+  g.arms=[-1,1].map(d=>{const a=box(2.6,11,2.6,0xf1c27d,d*(f?6:7.6),17,0,fig);a.rotation.z=d*(f?.35:.1);return a});
+  const head=g.head=new T.Group();head.position.y=30;fig.add(head);
+  g.skin=mesh(new T.SphereGeometry(6,16,12),0xf1c27d,0,0,0,head);
+  mesh(new T.SphereGeometry(6.6,16,8,0,2*Math.PI,0,Math.PI*.36),hair,0,.3,-.4,head);
+  if(f){box(11,13,3,hair,0,-3,-5,head);mesh(new T.SphereGeometry(2,8,8),0xe4572e,4.5,5,0,head)}
+  else box(10,5,3,hair,0,2,-4.6,head);
+  g.face=new T.Mesh(new T.PlaneGeometry(10,10),faceMat('normal',f));g.face.position.z=6.3;head.add(g.face);
+  g.hat=mesh(new T.CylinderGeometry(3.6,4.4,5,12),0xf2b705,0,8,0,head);
+  g.apron=box(8,9,1,0xffffff,0,14,f?6.5:4,fig);
+  g.ring=mesh(new T.CylinderGeometry(16,16,1,24),0xf2b705,0,1,0,g);
+  g.tag=sprite(' ',64,g);g.bub=sprite(' ',80,g);return g;
+}
+function pose(g,n){
+  const m=mood(n),walk=n.path.length,t=performance.now()/110+n.id,lie=m==='sleep';
+  g.face.material=faceMat(m,isF(n));
+  g.skin.material.color.set(m==='sick'?0xc3cf8f:m==='angry'?0xf09070:0xf1c27d);
+  g.body.material.color.set(n.ban>S.t?0x808080:GROUPS[n.grp][2]);
+  g.hat.visible=n.money>=250;g.apron.visible=!!n.biz;
+  const weak=m==='tired'||m==='sick'||m==='sad';
+  g.fig.rotation.x=lie?-Math.PI/2:weak?.18:0;g.fig.position.y=lie?5:walk?Math.abs(Math.sin(t))*2:0;
+  g.head.rotation.x=weak?.25:0;
+  g.legs.forEach((l,i)=>l.rotation.x=walk?Math.sin(t+i*Math.PI)*.7:0);
+  g.arms.forEach((a,i)=>a.rotation.x=walk?Math.sin(t+(1-i)*Math.PI)*.6:m==='happy'&&n.say?-2.4:0);
+  g.rotation.y=lie?0:walk?Math.atan2(n.path[0][0]-n.x,n.path[0][1]-n.y):yaw;
+}
+const SKY=[0x8ecdf0,0xb6c6d1,0x8296a5,0x55636f];
+function draw(){
+  if(!T)return;
+  if(!R)init3D();
+  const cv=$('map'),w=cv.clientWidth,hh=Math.round(w/1.5);
+  if(cv.width!==w||cv.height!==hh)R.setSize(w,hh,false);
+  const keys=[...Object.keys(BASE),...S.built,...ids().map(i=>'z'+i)],now=keys.map(k=>k+place(k)[2]).join();
+  if(now!==sig){sig=now;town.children.slice().forEach(o=>{o.traverse(m=>m.geometry&&m.isMesh&&m.geometry.dispose());town.remove(o)});keys.forEach(building)}
+  S.npcs.forEach((n,i)=>{
+    const g=people[i]||(people[i]=person(n));g.visible=!n.away;
+    g.position.set(n.x-400,0,n.y-350);g.ring.visible=n===me();pose(g,n);
+    g.tag.material=label(n.name+(n.sick?' 🤒':'')+(n.biz?' 🏪':''));
+    const b=n.say||(n.at===n.home&&night()?'💤':'');g.bub.visible=!!b;if(b)g.bub.material=label(b);
+  });
+  people.slice(S.npcs.length).forEach(g=>g.visible=false);
+  const h=S.t/60%24,day=Math.max(0,Math.min(1,Math.sin((h-5)/15*Math.PI)*2)),wx=S.w||0;
+  scene.background=new T.Color(0x0e1a3a).lerp(new T.Color(SKY[wx]),day);
+  sun.intensity=day*[.8,.55,.35,.2][wx];amb.intensity=.35+day*.25;sun.position.set(Math.cos((h-6)/12*Math.PI)*500,Math.max(80,day*600),200);
+  if(wx===3&&Math.random()<.02)amb.intensity=1.6;
+  rain.visible=wx>1;
+  if(rain.visible){const a=rain.geometry.attributes.position;for(let i=0;i<a.count;i++){let y=a.getY(i)-(wx===3?12:7);if(y<0)y=400;a.setY(i,y)}a.needsUpdate=true}
+  clouds.visible=wx>0;clouds.children.forEach(k=>{k.position.x+=wx===3?1.2:.25;if(k.position.x>500)k.position.x=-500;k.children.forEach(m=>m.material.color.set(wx===3?0x56606c:0xdde4ea))});
+  const sn=me(),cx=focus?sn.x-400:0,cz=focus?sn.y-350:S.zone*50,d=focus?near:dist;
+  cam.position.set(cx+Math.sin(yaw)*Math.cos(pitch)*d,Math.sin(pitch)*d,cz+Math.cos(yaw)*Math.cos(pitch)*d);cam.lookAt(cx,focus?25:0,cz);
+  R.render(scene,cam);
+}
+const fingers=new Map();let moved=0,gap=0;
+const zoom=v=>focus?near=Math.max(90,Math.min(600,v*near/dist)):dist=Math.max(300,Math.min(1700,v));
+$('focusBtn').onclick=()=>{focus=!focus;pitch=focus?.4:.85;$('focusBtn').classList.toggle('on',focus)};
+$('map').onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);fingers.set(e.pointerId,[e.clientX,e.clientY]);if(fingers.size===1)moved=0;gap=0};
+$('map').onpointermove=e=>{
+  const o=fingers.get(e.pointerId);if(!o)return;
+  const dx=e.clientX-o[0],dy=e.clientY-o[1];fingers.set(e.pointerId,[e.clientX,e.clientY]);moved+=Math.abs(dx)+Math.abs(dy);
+  if(fingers.size===2){const[a,b]=[...fingers.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(gap&&d)zoom(dist*gap/d);gap=d;moved=99}
+  else{yaw-=dx*.006;pitch=Math.max(.25,Math.min(1.45,pitch+dy*.005))}
+};
+$('map').onpointercancel=e=>fingers.delete(e.pointerId);
+$('map').onpointerup=e=>{
+  fingers.delete(e.pointerId);if(moved>8||!R)return;
+  const r=e.target.getBoundingClientRect(),ray=new T.Raycaster();
+  ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:1-(e.clientY-r.top)/r.height*2},cam);
+  let best=null,bd=18;S.npcs.forEach((n,i)=>{if(n.away)return;const d=ray.ray.distanceToPoint(new T.Vector3(n.x-400,28,n.y-350));if(d<bd){bd=d;best=i}});
+  if(best!==null){sel=best;panel()}
+};
+$('map').addEventListener('wheel',e=>{e.preventDefault();zoom(dist*(e.deltaY>0?1.1:.9))},{passive:false});
+function save(){if(VIEW)return;try{localStorage.setItem('phonho4',JSON.stringify(S))}catch(e){}}
+try{S=JSON.parse(localStorage.getItem('phonho4'))}catch(e){}
+if(!S||!S.npcs)fresh();
+const VIEW=new URLSearchParams(location.search).get('xem');
+function chart(){
+  const g=$('chart').getContext('2d'),h=S.hist;g.clearRect(0,0,300,70);
+  g.strokeStyle='#f2b705';g.lineWidth=3;g.beginPath();h.forEach((v,i)=>g.lineTo(i*300/Math.max(1,h.length-1),70-v*.7));g.stroke();
+  $('avg').textContent=h.length?`Hạnh phúc trung bình: ${h.at(-1)|0}/100 (${h.length} ngày gần nhất)`:'Biểu đồ hiện sau ngày đầu tiên.';
+}
+const conns=new Set();
+$('shareBtn').onclick=()=>{
+  if($('shareBtn').disabled)return;
+  if(!window.Peer){$('net').textContent='Không tải được PeerJS, hãy tải lại trang.';return}
+  $('shareBtn').disabled=true;$('net').textContent='Đang tạo link…';
+  const peer=new Peer();
+  peer.on('open',id=>{const url=location.origin+location.pathname+'?xem='+id;$('net').textContent=url;navigator.clipboard?.writeText(url).catch(()=>{})});
+  peer.on('connection',c=>{c.on('open',()=>conns.add(c));c.on('close',()=>conns.delete(c))});
+  peer.on('error',e=>{$('net').textContent='Lỗi kết nối: '+e.type+'. Tải lại trang để thử lại.'});
+};
+setInterval(()=>{
+  if(!conns.size)return;
+  const data=JSON.stringify({...S,ev:null,log:S.log.slice(0,20),wq:{},npcs:S.npcs.map(n=>({...n,q:{},row:n.q[n.s]}))});
+  conns.forEach(c=>{if(c.open)c.send(data)});
+},250);
+$('trainBtn').onclick=()=>{
+  $('trainBtn').textContent='Đang huấn luyện…';
+  setTimeout(()=>{fast=true;for(let i=0;i<43200;i++)tick();fast=false;say('🧠 Cư dân đã học thêm 30 ngày.');$('trainBtn').textContent='⚡ Huấn luyện nhanh 30 ngày';panel();save()},50);
+};
+list();drawEvent();panel();$('speed').children[2].classList.add('on');speed=6;
+if(VIEW){
+  ['speed','event','acts','cityBox','trainBtn','shareBtn'].forEach(i=>$(i).style.display='none');
+  $('net').textContent='Đang kết nối tới thành phố…';
+  if(window.Peer){
+    const peer=new Peer();
+    peer.on('open',()=>{
+      const c=peer.connect(VIEW);
+      c.on('data',d=>{const count=S.npcs.length,first=!S.live;S=JSON.parse(d.replace(/</g,''));S.live=true;if(first||count!==S.npcs.length)list();$('net').textContent='👀 Đang xem trực tiếp';panel()});
+      c.on('close',()=>$('net').textContent='Chủ thành phố đã đóng trang.');
+    });
+    peer.on('error',()=>$('net').textContent='Không kết nối được. Kiểm tra link và chủ thành phố còn mở trang.');
+  }else $('net').textContent='Không tải được PeerJS, hãy tải lại trang.';
+}
+let last=performance.now(),acc=0,count=0;
+setInterval(()=>{
+  const now=performance.now();if(!VIEW){acc+=Math.min(now-last,1200)/1000*speed;while(acc>=1){tick();acc--}if(++count%4===0)panel()}last=now;
+},100);
+(function loop(){draw();requestAnimationFrame(loop)})();
+setInterval(save,5000);
+</script>
+</body>
+</html>
