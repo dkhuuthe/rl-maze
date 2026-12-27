@@ -47,9 +47,11 @@ const NAMES=['An','Bình','Chi','Dũng','Hà','Khoa','Lan','Minh','Ngọc','Phú
 const FACES=['👩','👨','🧑','👧','👦','👵','👴','🧔'];
 const TRAITS={'hướng ngoại':1.6,'trầm tính':.6,'vui tính':1.3,'chăm chỉ':.9,'mơ mộng':1};
 const JOBS={'Kỹ sư':['office',60],'Đầu bếp':['cafe',45],'Giáo viên':['school',45],'Bác sĩ':['clinic',65],'Công nhân':['factory',40]};
-const BASE={office:[30,30,'🏢 Công ty'],school:[190,30,'🏫 Trường'],clinic:[350,30,'🏥 Trạm xá'],factory:[510,30,'🏭 Xưởng'],cafe:[670,30,'☕ Quán cà phê'],
-h0:[30,400,'🏠 Nhà xanh'],h1:[160,400,'🏡 Nhà vườn'],h2:[290,400,'🏘️ Khu tập thể'],h3:[420,400,'🏠 Nhà gạch'],square:[590,400,'⛲ Quảng trường']};
-const EXTRA={park:[40,145,'🌳 Công viên',300],cinema:[250,145,'🎬 Rạp phim',500],gym:[460,145,'🏋️ Phòng tập',350],library:[650,145,'📚 Thư viện',300]};
+const BASE={office:[20,30,'🏢 Công ty'],school:[160,30,'🏫 Trường'],clinic:[300,30,'🏥 Trạm xá'],factory:[440,30,'🏭 Xưởng'],cafe:[580,30,'☕ Quán cà phê'],square:[720,30,'⛲ Quảng trường'],
+h0:[20,300,'🏠 Biệt thự xanh'],h1:[160,300,'🏡 Nhà vườn'],h2:[300,300,'🏬 Chung cư'],h3:[440,300,'🧱 Dãy nhà gạch']};
+const EXTRA={park:[20,165,'🌳 Công viên',300],cinema:[160,165,'🎬 Rạp phim',500],gym:[300,165,'🏋️ Phòng tập',350],library:[440,165,'📚 Thư viện',300]};
+const DECOR={_hall:[580,165,'🏛️ Tòa thị chính'],_pond:[720,165,'🦆 Hồ nước'],_bus:[580,300,'🚌 Bến xe']};
+const AVENUES=[142,422,702],outdoor=k=>k==='park'||k==='square';
 let S,fast=false;
 function newNPC(){
   const used=S.npcs.map(n=>n.name), name=pick(NAMES.filter(n=>!used.includes(n)));
@@ -59,9 +61,9 @@ function newNPC(){
 }
 function fresh(){S={t:360,fund:400,tax:10,hours:8,rain:false,festival:0,built:[],npcs:[],bond:{},log:[],ev:null,hist:[],zone:0,lots:Array.from({length:12},()=>({own:null,house:false,ask:0,tenant:null}))};for(let i=0;i<12;i++)newNPC();say('Thành phố thức dậy.')}
 const GROUPS=[['⚽ Hội bóng đá','square','#e4572e'],['📖 Hội đọc sách','cafe','#2e86ab'],['🍲 Hội nấu ăn','square','#8a4fbd']];
-const lotXY=i=>[30+i%6*128,510+(i/6|0)*105];
+const lotXY=i=>[20+i%6*140,435+(i/6|0)*135];
 const owner=i=>S.npcs[S.lots[i].own];
-function place(k){if(k[0]!=='z')return BASE[k]||EXTRA[k];const i=+k.slice(1),L=S.lots[i],o=owner(i);return[...lotXY(i),o?(L.house?'🏡 ':'🚩 ')+o.name+(L.tenant!==null?' 🔑':'')+(L.ask?' $'+L.ask:''):'Đất trống']}
+function place(k){if(k[0]!=='z')return BASE[k]||EXTRA[k]||DECOR[k];const i=+k.slice(1),L=S.lots[i],o=owner(i);return[...lotXY(i),o?(L.house?'🏡 ':'🚩 ')+o.name+(L.tenant!==null?' 🔑':'')+(L.ask?' $'+L.ask:''):'Đất trống']}
 const ids=()=>[...Array(S.zone*6).keys()];
 const owned=n=>ids().filter(i=>S.lots[i].own===n.id);
 const livesOwn=n=>n.home[0]==='z'&&S.lots[+n.home.slice(1)].own===n.id;
@@ -168,11 +170,13 @@ function meet(){
   mem.forEach((a,i)=>mem.slice(i+1).forEach(b=>change(a,b,2)));
   say(`${GROUPS[g][0]} họp mặt (${mem.length} người).`);
 }
-function spot(n,k){const p=place(k);return[p[0]+50+n.dx,p[1]+55+n.dy]}
+function spot(n,k){const p=place(k);return outdoor(k)?[p[0]+52+n.dx,p[1]+50+n.dy]:[p[0]+52,p[1]+100]}
 function say(m){if(fast)return;const d=Math.floor(S.t/1440)+1,h=Math.floor(S.t/60)%24;S.log.unshift(`Ngày ${d}, ${h}h: ${m}`);S.log.length=Math.min(S.log.length,60)}
 function go(n,k,force){
   n.plan=k; if(force){n.lock=S.t+180;n.s=null}
-  const[x,y]=spot(n,k); n.at=null; n.target=k; n.path=[[n.x,270+n.dy],[x,270+n.dy],[x,y]];
+  const[x,y]=spot(n,k); n.at=null; n.target=k; const from=142+135*Math.max(0,Math.min(4,Math.round((n.y-142)/135))),to=place(k)[1]+112,path=[[n.x,from]];
+  if(from!==to){const v=AVENUES.reduce((a,b)=>Math.abs(n.x-b)+Math.abs(x-b)<Math.abs(n.x-a)+Math.abs(x-a)?b:a);path.push([v,from],[v,to])}
+  path.push([x,to],[x,y]);n.path=path;
 }
 const key=(a,b)=>Math.min(a,b)+'-'+Math.max(a,b);
 const bond=(a,b)=>S.bond[key(a,b)]||0;
@@ -330,8 +334,7 @@ function init3D(){
   R=new T.WebGLRenderer({canvas:$('map'),antialias:true});
   scene=new T.Scene();cam=new T.PerspectiveCamera(45,1.5,1,5000);
   sun=new T.DirectionalLight(0xfff2d0,.8);amb=new T.AmbientLight(0xffffff,.5);scene.add(sun,amb);
-  box(1000,4,900,0x8fbf7f,0,-3,0,scene);box(860,2,48,0x5b6b71,0,0,-76,scene);
-  for(let x=-400;x<430;x+=50)box(24,1,3,0xf2b705,x,2,-76,scene);
+  box(1100,4,1000,0x8fbf7f,30,-3,0,scene);
   town=new T.Group();scene.add(town);
   const pts=[];for(let i=0;i<1500;i++)pts.push(rnd(900)-450,rnd(400),rnd(800)-400);
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pts,3));
@@ -339,19 +342,50 @@ function init3D(){
   clouds=new T.Group();scene.add(clouds);
   for(let i=0;i<9;i++){const k=new T.Group();k.position.set(rnd(900)-450,330+rnd(60),rnd(600)-300);for(let j=0;j<4;j++)mesh(new T.SphereGeometry(20+rnd(14),8,8),0xdde4ea,j*24-36,rnd(10),rnd(14),k);clouds.add(k)}
 }
+const builds={};
+function windows(g,w,y0,z,rows,cols,c=0x9fd4f0){for(let r=0;r<rows;r++)for(let i=0;i<cols;i++)box(w/cols*.55,8,1,c,-w/2+(i+.5)*w/cols,y0+r*15,z,g)}
+function gable(g,w,y,z,c,x=0){const m=mesh(new T.ConeGeometry(w*.72,22,4),c,x,y+11,z,g);m.rotation.y=Math.PI/4;m.scale.z=.7}
+function tree(g,x,z){box(4,14,4,0x7a5230,x,7,z,g);mesh(new T.ConeGeometry(12,26,8),0x2f7d4a,x,27,z,g)}
+function block(g,w,h,d,c,x=0){box(w,h,d,c,x,h/2,-18,g);box(11,17,2,0x5a3b28,x,8.5,-18+d/2,g)}
+const cyl=(r,h,c,x,y,z,g,n=12)=>mesh(new T.CylinderGeometry(r,r,h,n),c,x,y,z,g);
+const SHAPES={
+  office:g=>{block(g,58,105,40,0x3f7fb5);windows(g,56,26,2.5,5,4,0xcdeeff);box(4,22,4,0x333333,12,116,-18,g)},
+  school:g=>{block(g,92,36,40,0xf2c14e);windows(g,88,24,2.5,1,6);gable(g,90,36,-18,0xb5332b);box(2,60,2,0x555555,48,30,22,g);box(16,10,1,0xda251d,56,55,22,g)},
+  clinic:g=>{block(g,76,48,40,0xffffff);windows(g,72,20,2.5,1,4);box(8,24,2,0xd7263d,0,38,3,g);box(24,8,2,0xd7263d,0,38,3,g)},
+  factory:g=>{block(g,90,32,44,0x8d8f94);for(const x of[-30,0,30])gable(g,30,32,-18,0x5d6068,x);for(const x of[26,42]){cyl(5,70,0xa4513a,x,35,-36,g);mesh(new T.SphereGeometry(8,8,8),0xdddddd,x,78,-36,g)}},
+  cafe:g=>{block(g,66,30,40,0x8a5a3b);for(let i=0;i<6;i++)box(11,3,16,i%2?0xffffff:0xd7263d,-27.5+i*11,24,8,g);for(const x of[-32,32]){cyl(8,2,0xffffff,x,9,22,g);box(2,9,2,0x444444,x,4,22,g)}},
+  square:g=>{cyl(30,6,0x9aaab0,0,3,-8,g,24);cyl(20,3,0x6ec3e8,0,7,-8,g,24);mesh(new T.ConeGeometry(6,34,8),0xbfe8fa,0,25,-8,g);for(const x of[-44,44]){box(2,36,2,0x333333,x,18,25,g);mesh(new T.SphereGeometry(4,8,8),0xffe27a,x,38,25,g)}},
+  park:g=>{for(let i=0;i<8;i++)tree(g,(i%4)*28-42,i<4?-32:8);box(22,4,8,0x7a5230,0,5,-12,g)},
+  cinema:g=>{block(g,84,58,44,0x4b2e6f);box(72,14,8,0xf2b705,0,34,7,g);for(const x of[-28,0,28])box(20,22,1,0xe4572e,x,12,4.5,g)},
+  gym:g=>{block(g,82,38,42,0xe8772e);windows(g,78,22,3.5,1,5);const b=cyl(2,50,0x222222,0,48,-18,g);b.rotation.z=Math.PI/2;for(const x of[-27,27]){const w=cyl(11,7,0x222222,x,48,-18,g);w.rotation.z=Math.PI/2}},
+  library:g=>{block(g,84,38,34,0xe9dcc0);for(let x=-36;x<=36;x+=18)if(x)cyl(4,38,0xffffff,x,19,5,g);box(92,6,48,0xcdbb95,0,41,-12,g);gable(g,80,44,-14,0xcdbb95)},
+  _hall:g=>{block(g,88,40,40,0xf4f1e8);for(let x=-33;x<=33;x+=22)cyl(3.5,40,0xd8d2c0,x,20,4,g);mesh(new T.SphereGeometry(24,16,8,0,2*Math.PI,0,Math.PI/2),0xc9a227,0,40,-18,g);box(2,22,2,0x555555,0,74,-18,g)},
+  _pond:g=>{cyl(38,2,0x4fa8d8,0,2,-6,g,24);for(const[x,z]of[[-10,-8],[12,6]])mesh(new T.SphereGeometry(4,8,8),0xffd94a,x,5,z,g);tree(g,-42,-30);tree(g,42,-30)},
+  _bus:g=>{box(60,3,24,0x2e86ab,-14,34,-22,g);for(const x of[-40,12])box(3,34,3,0x555555,x,17,-22,g);box(48,22,20,0xf2b705,14,17,14,g);windows(g,44,21,24.5,1,4,0x23404d);for(const x of[-2,30])box(8,8,24,0x222222,x,4,14,g)},
+  h0:g=>{block(g,60,32,40,0xcfe8c9);windows(g,56,20,2.5,1,3);gable(g,62,32,-18,0x2f7d4a);block(g,26,22,30,0xcfe8c9,40)},
+  h1:g=>{block(g,48,28,36,0xf6d7b8);gable(g,52,28,-18,0xb5523b);for(let x=-46;x<=46;x+=11.5)if(Math.abs(x)>8)box(3,10,3,0xffffff,x,5,34,g);tree(g,-40,4);tree(g,40,4)},
+  h2:g=>{block(g,82,76,38,0xd99a8b);windows(g,78,26,1.5,4,5);box(86,4,42,0x6d4c48,0,78,-18,g)},
+  h3:g=>{[-32,0,32].forEach((x,i)=>{const c=[0xa4513a,0xc0663f,0x8c3f2e][i];block(g,30,38+i%2*8,36,c,x);windows2(g,x);gable(g,30,38+i%2*8,-18,0x3b3b3b,x)})}
+};
+function windows2(g,x){box(12,9,1,0x9fd4f0,x,28,.5,g)}
 function building(k){
-  const p=place(k),g=new T.Group();g.position.set(p[0]+52-400,0,p[1]+45-350);town.add(g);
-  const lot=k[0]==='z'?S.lots[+k.slice(1)]:null;
-  box(105,2,90,lot?0xd9c79a:0xc9d5da,0,0,0,g);
-  if(k==='park'){for(let i=0;i<6;i++){const x=(i%3)*34-34,z=i<3?-28:5;box(5,16,5,0x7a5230,x,8,z,g);mesh(new T.ConeGeometry(14,30,8),0x2f7d4a,x,30,z,g)}}
-  else if(k==='square'){mesh(new T.CylinderGeometry(24,28,10,16),0x9aaab0,0,5,-10,g);mesh(new T.ConeGeometry(8,34,8),0x6ec3e8,0,26,-10,g)}
-  else if(!lot||lot.house){
-    const home=k[0]==='h'||lot,h=home?30:55;
-    box(68,h,44,home?0xf6d7b8:0xdce6f2,0,h/2,-18,g);
-    const roof=mesh(new T.ConeGeometry(50,24,4),home?0xb5523b:0x41657a,0,h+12,-18,g);roof.rotation.y=Math.PI/4;roof.scale.z=.7;
-    box(12,18,2,0x5a3b28,0,9,5,g);
+  const p=place(k),g=new T.Group();g.position.set(p[0]+52-400,0,p[1]+45-350);town.add(g);builds[k]=g;
+  const lot=k[0]==='z'?S.lots[+k.slice(1)]:null,row=(p[1]-30)/135|0;
+  box(110,2,92,lot?0xe2cf9c:outdoor(k)?0x76b36a:[0xb9c2cc,0xa9cf9a,0xd8c3a5][row],0,0,0,g);
+  if(!lot)SHAPES[k](g);
+  else if(lot.house){const o=owner(+k.slice(1)),c=[0x8ecae6,0xffc8a2,0xcdb4db,0xfff3b0,0xb7e4c7][o.id%5];block(g,56,34,38,c);windows(g,52,22,1.5,1,3);gable(g,58,34,-18,[0x41657a,0xb5523b,0x6a4c93][o.id%3])}
+  else box(2,18,2,0x7a5230,0,9,0,g);
+  sprite(p[2],lot&&!lot.house?26:k==='office'?136:100,g);
+  g.who=[0,1,2].map(i=>sprite(' ',lot&&!lot.house?44:(k==='office'?154:118)+i*17,g));
+}
+function streets(){
+  const end=142+135*(2+S.zone),g=new T.Group();town.add(g);
+  for(let y=142;y<=end;y+=135){
+    box(860,2,26,0x4d5a60,30,0,y-350,g);
+    for(let x=10;x<860;x+=30)box(14,1,2,0xffffff,x-400,1.5,y-350,g);
+    for(const v of AVENUES)for(const d of[-24,24])for(let z=-9;z<=9;z+=6)box(9,1,3,0xffffff,v+d-400,2,y-350+z,g);
   }
-  sprite(p[2],k==='park'?62:lot&&!lot.house?22:92,g);
+  for(const v of AVENUES){box(26,2,end,0x4d5a60,v-400,.3,end/2-350,g);for(let y=15;y<end;y+=30)box(2,1,14,0xf2b705,v-400,2,y-350,g)}
 }
 const FEMALE=['Chi','Hà','Lan','Ngọc','Quỳnh','Trang','Vy','Mai','Thảo','Yến'];
 const isF=n=>FEMALE.includes(n.name);
@@ -413,15 +447,19 @@ function draw(){
   if(!R)init3D();
   const cv=$('map'),w=cv.clientWidth,hh=Math.round(w/1.5);
   if(cv.width!==w||cv.height!==hh)R.setSize(w,hh,false);
-  const keys=[...Object.keys(BASE),...S.built,...ids().map(i=>'z'+i)],now=keys.map(k=>k+place(k)[2]).join();
-  if(now!==sig){sig=now;town.children.slice().forEach(o=>{o.traverse(m=>m.geometry&&m.isMesh&&m.geometry.dispose());town.remove(o)});keys.forEach(building)}
+  const keys=[...Object.keys(DECOR),...Object.keys(BASE),...S.built,...ids().map(i=>'z'+i)],now=keys.map(k=>k+place(k)[2]).join();
+  if(now!==sig){sig=now;town.children.slice().forEach(o=>{o.traverse(m=>m.geometry&&m.isMesh&&m.geometry.dispose());town.remove(o)});for(const k in builds)delete builds[k];streets();keys.forEach(building)}
+  if(Object.keys(tex).length>700)for(const k in tex){tex[k].map.dispose();tex[k].dispose();delete tex[k]}
+  const inside={};
   S.npcs.forEach((n,i)=>{
-    const g=people[i]||(people[i]=person(n));g.visible=!n.away;
+    const g=people[i]||(people[i]=person(n));const inn=!n.away&&!n.path.length&&n.at&&!outdoor(n.at);g.visible=!n.away&&!inn;
+    if(inn)(inside[n.at]||(inside[n.at]=[])).push((n===me()?'★':'')+n.name+(n.sick?'🤒':'')+(night()&&n.at===n.home?'💤':''));
     g.position.set(n.x-400,0,n.y-350);g.ring.visible=n===me();pose(g,n);
     g.tag.material=label(n.name+(n.sick?' 🤒':'')+(n.biz?' 🏪':''));
     const b=n.say||(n.at===n.home&&night()?'💤':'');g.bub.visible=!!b;if(b)g.bub.material=label(b);
   });
   people.slice(S.npcs.length).forEach(g=>g.visible=false);
+  for(const k in builds){const a=inside[k]||[];builds[k].who.forEach((w,i)=>{const t=a.slice(i*3,i*3+3).join(', ')+(i===2&&a.length>9?' +'+(a.length-9):'');w.visible=!!t;if(t)w.material=label(t)})}
   const h=S.t/60%24,day=Math.max(0,Math.min(1,Math.sin((h-5)/15*Math.PI)*2)),wx=S.w||0;
   scene.background=new T.Color(0x0e1a3a).lerp(new T.Color(SKY[wx]),day);
   sun.intensity=day*[.8,.55,.35,.2][wx];amb.intensity=.35+day*.25;sun.position.set(Math.cos((h-6)/12*Math.PI)*500,Math.max(80,day*600),200);
@@ -429,7 +467,7 @@ function draw(){
   rain.visible=wx>1;
   if(rain.visible){const a=rain.geometry.attributes.position;for(let i=0;i<a.count;i++){let y=a.getY(i)-(wx===3?12:7);if(y<0)y=400;a.setY(i,y)}a.needsUpdate=true}
   clouds.visible=wx>0;clouds.children.forEach(k=>{k.position.x+=wx===3?1.2:.25;if(k.position.x>500)k.position.x=-500;k.children.forEach(m=>m.material.color.set(wx===3?0x56606c:0xdde4ea))});
-  const sn=me(),cx=focus?sn.x-400:0,cz=focus?sn.y-350:S.zone*50,d=focus?near:dist;
+  const sn=me(),cx=focus?sn.x-400:30,cz=focus?sn.y-350:S.zone*67-110,d=focus?near:dist;
   cam.position.set(cx+Math.sin(yaw)*Math.cos(pitch)*d,Math.sin(pitch)*d,cz+Math.cos(yaw)*Math.cos(pitch)*d);cam.lookAt(cx,focus?25:0,cz);
   R.render(scene,cam);
 }
@@ -448,13 +486,14 @@ $('map').onpointerup=e=>{
   fingers.delete(e.pointerId);if(moved>8||!R)return;
   const r=e.target.getBoundingClientRect(),ray=new T.Raycaster();
   ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:1-(e.clientY-r.top)/r.height*2},cam);
-  let best=null,bd=18;S.npcs.forEach((n,i)=>{if(n.away)return;const d=ray.ray.distanceToPoint(new T.Vector3(n.x-400,28,n.y-350));if(d<bd){bd=d;best=i}});
+  let best=null,bd=18;S.npcs.forEach((n,i)=>{if(n.away||(!n.path.length&&!outdoor(n.at)))return;const d=ray.ray.distanceToPoint(new T.Vector3(n.x-400,28,n.y-350));if(d<bd){bd=d;best=i}});
   if(best!==null){sel=best;panel()}
 };
 $('map').addEventListener('wheel',e=>{e.preventDefault();zoom(dist*(e.deltaY>0?1.1:.9))},{passive:false});
 function save(){if(VIEW)return;try{localStorage.setItem('phonho4',JSON.stringify(S))}catch(e){}}
 try{S=JSON.parse(localStorage.getItem('phonho4'))}catch(e){}
 if(!S||!S.npcs)fresh();
+S.npcs.forEach(n=>{if(!n.away){n.at=n.at||n.plan||n.home;n.path=[];[n.x,n.y]=spot(n,n.at)}});
 const VIEW=new URLSearchParams(location.search).get('xem');
 function chart(){
   const g=$('chart').getContext('2d'),h=S.hist;g.clearRect(0,0,300,70);
