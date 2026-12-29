@@ -28,7 +28,7 @@ button:hover,button.on{background:var(--go);color:#17323a}
   <canvas id="map" width="800" height="520" aria-label="Bản đồ thành phố"></canvas>
   <button id="focusBtn">🔍 Nhìn gần người đang chọn</button> <button id="homeBtn">🏙️ Về trung tâm</button> <button id="rotL">↺ Xoay</button> <button id="rotR">↻ Xoay</button>
   <section><h2>Mạng quan hệ toàn thành phố</h2><svg id="web" viewBox="0 0 600 600" width="100%" style="max-height:620px"></svg><div id="webStat"></div></section>
-  <section><h2>Quỹ tích lũy của cơ sở công cộng</h2><div id="facs"></div></section>
+  <section><h2>Ngân sách và quỹ cơ sở công cộng</h2><div id="facs"></div></section>
   <section><h2>Nhật ký thành phố</h2><div id="log"></div></section>
 </div>
 <div>
@@ -50,7 +50,7 @@ const $=id=>document.getElementById(id), rnd=n=>Math.random()*n|0, pick=a=>a[rnd
 const NAMES=['An','Bình','Chi','Dũng','Hà','Khoa','Lan','Minh','Ngọc','Phúc','Quỳnh','Sơn','Trang','Vy','Tuấn','Mai','Huy','Thảo','Long','Yến'];
 const FACES=['👩','👨','🧑','👧','👦','👵','👴','🧔'];
 const TRAITS={'hướng ngoại':1.6,'trầm tính':.6,'vui tính':1.3,'chăm chỉ':.9,'mơ mộng':1};
-const JOBS={'Kỹ sư':['office',60],'Đầu bếp':['cafe',45],'Giáo viên':['school',45],'Bác sĩ':['clinic',65],'Công nhân':['factory',40]};
+const JOBS={'Kỹ sư':['office',60],'Đầu bếp':['cafe',45],'Giáo viên':['school',45],'Bác sĩ':['clinic',65],'Công nhân':['factory',40],'Tiểu thương':['market',40],'Làm vườn':['park',38],'Thủ thư':['library',42],'NV rạp phim':['cinema',40],'HLV thể hình':['gym',42]};
 const BASE={office:[20,30,'🏢 Công ty'],school:[160,30,'🏫 Trường'],clinic:[300,30,'🏥 Trạm xá'],factory:[440,30,'🏭 Xưởng'],cafe:[580,30,'☕ Quán cà phê'],square:[720,30,'⛲ Quảng trường'],
 h0:[20,300,'🏠 Biệt thự xanh'],h1:[160,300,'🏡 Nhà vườn'],h2:[300,300,'🏬 Chung cư'],h3:[440,300,'🧱 Dãy nhà gạch']};
 const EXTRA={park:[20,165,'🌳 Công viên',300],cinema:[160,165,'🎬 Rạp phim',500],gym:[300,165,'🏋️ Phòng tập',350],library:[440,165,'📚 Thư viện',300]};
@@ -60,15 +60,41 @@ const SERVICES={clinic:'🏥 Trạm xá',school:'🏫 Trường',market:'🛒 Ch
 const branches=t=>[...(BASE[t]||(S.built.includes(t))?[t]:[]),...S.civic.map((c,i)=>c===t?'v'+i:null).filter(Boolean)];
 function workplace(n){if(n.biz)return'q'+n.id;const t=JOBS[n.job][0],l=branches(t);return l.length?l[n.id%l.length]:t}
 const capacity=()=>20+6*Object.values(S.dir||{}).reduce((a,b)=>a+b,0);
-const need=()=>Math.ceil(S.npcs.length/15);
+const need=()=>Math.ceil(S.npcs.length/20);
 const have=t=>branches(t).reduce((a,k)=>a+(S.fac?.[k]?.lv||1),0);
 const fac=k=>(S.fac??={})[k]??={money:0,lv:1,today:0,last:0,users:[]};
 const facs=()=>[...new Set([...Object.keys(SERVICES).flatMap(branches),...S.built])];
+const isPublic=t=>!!(SERVICES[t]||EXTRA[t]);
+const openJobs=()=>Object.keys(JOBS).filter(j=>!isPublic(JOBS[j][0])||branches(JOBS[j][0]).length);
+const staff=k=>S.npcs.filter(n=>!n.biz&&workplace(n)===k);
+function book(k,v){const l=S.led??={now:{},last:{}};l.now[k]=(l.now[k]||0)+v}
+function payWage(n){
+  const pay=JOBS[n.job][1]/480;let got=pay;
+  if(!n.biz&&isPublic(JOBS[n.job][0])&&n.at[0]!=='q'){
+    const f=fac(n.at),own=Math.min(pay,f.money),sub=Math.min(pay-own,Math.max(0,S.fund));
+    f.money-=own;S.fund-=sub;got=own+sub;f.wage=(f.wage||0)+got;f.sub=(f.sub||0)+sub;book('wage',own);book('subsidy',sub);
+  }
+  const tax=got*S.tax/100;n.money+=got-tax;S.fund+=tax;book('tax',tax);
+  if(!isPublic(JOBS[n.job][0])){S.fund+=pay*.8;book('corp',pay*.8)}
+}
+function settle(){
+  for(const k of facs()){
+    const f=fac(k),x=f.money*.2;f.money-=x;S.fund+=x;book('remit',x);
+    f.y={wage:f.wage||0,sub:f.sub||0,remit:x};f.wage=f.sub=0;
+    if(!staff(k).length){const m=S.npcs.filter(n=>!n.biz&&!isPublic(JOBS[n.job][0]));const t=kind(k),j=Object.keys(JOBS).find(j=>JOBS[j][0]===t);
+      if(j&&m.length){const n=pick(m);n.job=j;say(`📋 ${n.name} được tuyển làm ${j}.`)}}
+  }
+  S.welfare??=15;
+  for(const n of S.npcs)if(!n.away&&n.money<20&&S.welfare&&S.fund>=S.welfare){n.money+=S.welfare;S.fund-=S.welfare;book('welfare',S.welfare);feel(n,3,-10);feel(n,0,5)}
+  if(S.auto&&S.npcs.length>=capacity()&&S.fund>=300){const d=Object.keys(DIRS).sort((a,b)=>S.dir[a]-S.dir[b])[0];if(S.dir[d]<3)expand(d)}
+  const l=S.led??={now:{},last:{}};l.last=l.now;l.now={};
+}
 const reserveKeys=k=>k.startsWith('up:')?[k.slice(3)]:k.startsWith('new:')?branches(k.slice(4)):facs().filter(f=>f===k);
 const reserve=k=>reserveKeys(k).reduce((a,f)=>a+fac(f).money,0);
 function use(n){
   const k=n.at;if(n.path.length||!k||!(SERVICES[kind(k)]||EXTRA[k]))return;
-  const f=fac(k);f.today++;f.money+=.02;if(n.money>1)n.money-=.003;
+  const f=fac(k);if(n.at===workplace(n)&&workTime())return;
+  f.today++;f.money+=.02;if(n.money>5){n.money-=.015;f.money+=.015;book('fee',.015)}
   if(!f.users.includes(n.id)){f.users.push(n.id);if(f.users.length>6)f.users.shift()}
 }
 function support(k,ids){const a=S.req[k]||(S.req[k]=[]);ids.forEach(i=>{if(!a.includes(i))a.push(i)})}
@@ -95,6 +121,7 @@ function elect(){
   say(`🗳️ Hội đồng mới: ${S.council.list.map(m=>S.npcs[m.id].name).join(', ')}.`);
 }
 function decideRequests(){
+  if(S.npcs.length>=capacity()&&S.fund<300&&Object.values(S.dir).some(v=>v<3))return;
   for(const k in S.req){
     const sup=S.req[k],cost=PROJECTS[k][1],cat=k==='trees'?'green':k==='hosp'?'health':k.includes(':')?'service':'fun';
     if(sup.length<2)continue;
@@ -107,8 +134,9 @@ function city(){
   const day=Math.floor(S.t/1440);
   if(!S.council||day-S.council.day>=30)elect();
   if(S.auto&&day%3===0)decideRequests();
+  settle();
   propose();
-  if(S.npcs.length<capacity()&&shortage()<3&&Math.random()<.4){newNPC();say(`🧳 ${S.npcs.at(-1).name} chuyển đến sinh sống.`)}
+  if(S.npcs.length<capacity()&&shortage()<5&&Math.random()<.4){newNPC();say(`🧳 ${S.npcs.at(-1).name} chuyển đến sinh sống.`)}
 }
 let S,fast=false;
 const EMO=[['Vui','#f2b705'],['Buồn','#4a7bd0'],['Giận','#e4572e'],['Lo lắng','#8a4fbd'],['Cô đơn','#7d8f99'],['Bình yên','#3fae7a']];
@@ -130,7 +158,7 @@ function weighted(n,list){const w=list.map(k=>Math.max(.2,1+(n.att[k]||0)/15));l
 function decide(n){
   const work=workplace(n);
   if(Math.random()<((n.att[work]||0)<-5?.08:.006)){
-    const j=pick(Object.keys(JOBS).filter(j=>j!==n.job));say(`💼 ${n.name} ${(n.att[work]||0)<-5?'chán việc cũ và':'muốn thử sức,'} chuyển sang làm ${j}.`);n.job=j;feel(n,0,15);feel(n,3,10);
+    const j=pick(openJobs().filter(j=>j!==n.job));say(`💼 ${n.name} ${(n.att[work]||0)<-5?'chán việc cũ và':'muốn thử sức,'} chuyển sang làm ${j}.`);n.job=j;feel(n,0,15);feel(n,3,10);
   }
   const avg=g=>{const m=S.npcs.filter(m=>m!==n&&m.grp===g);return m.reduce((t,o)=>t+bond(n.id,o.id),0)/(m.length||1)};
   const best=[0,1,2].reduce((a,b)=>avg(b)>avg(a)?b:a);
@@ -139,7 +167,7 @@ function decide(n){
 }
 function newNPC(){
   const used=S.npcs.map(n=>n.name), free=NAMES.filter(n=>!used.includes(n)),name=free.length?pick(free):pick(NAMES)+' '+used.length;
-  const n={id:S.npcs.length,name,face:pick(FACES),trait:pick(Object.keys(TRAITS)),job:pick(Object.keys(JOBS)),home:'h'+rnd(4),
+  const n={id:S.npcs.length,name,face:pick(FACES),trait:pick(Object.keys(TRAITS)),job:pick(openJobs()),home:'h'+rnd(4),
     money:50+rnd(100),energy:80,fun:60,social:60,dx:rnd(70)-35,dy:rnd(24)-12,off:rnd(10)/10,at:null,plan:'',say:'',sayT:0,path:[],q:{},s:null,a:0,steps:0,grp:rnd(3),debt:0,sick:0,biz:null,poor:0,ban:0,away:null};ensure(n);
   [n.x,n.y]=spot(n,n.home); n.at=n.home; S.npcs.push(n);
 }
@@ -267,8 +295,9 @@ function finance(n){
 function fallIll(n){if(!n.sick&&!n.away){n.sick=4;feel(n,3,25);say(`🤒 ${n.name} bị bệnh.`)}}
 function health(n,m){
   if(!n.sick)return;
-  if(m===540&&n.money>=20)go(n,pick(branches('clinic')),true);
-  if(m===660&&kind(n.at)==='clinic'){n.money-=S.hosp?10:20;S.fund+=5;n.sick=0;n.energy=clamp(n.energy+30);say(`💊 ${n.name} đi khám và đã khỏi.`)}
+  const fee=S.hosp?10:20;
+  if(m===540&&(n.money>=fee||(S.welfare??15)&&S.fund>=fee))go(n,pick(branches('clinic')),true);
+  if(m===660&&kind(n.at)==='clinic'){if(n.money>=fee)n.money-=fee;else{S.fund-=fee;book('welfare',fee)}fac(n.at).money+=fee;n.sick=0;n.energy=clamp(n.energy+30);say(`💊 ${n.name} đi khám và đã khỏi.`)}
 }
 const CITIES=['Biển Xanh','Đồi Thông'],TRIPS=['Đà Lạt','Phú Quốc','Hội An','Berlin'];
 function leave(n,type){
@@ -376,7 +405,7 @@ function tick(){
       continue;
     }
     if(n.at===n.home)n.energy=clamp(n.energy+(night()?.25:.15));
-    else if(n.at===workplace(n)&&workTime()&&!n.sick){const pay=JOBS[n.job][1]/480;n.money+=pay*(1-S.tax/100);S.fund+=pay*S.tax/100;n.social=clamp(n.social+.03)}
+    else if(n.at===workplace(n)&&workTime()&&!n.sick){payWage(n);n.social=clamp(n.social+.03)}
     else if(n.at[0]==='q'){const o=S.npcs[+n.at.slice(1)];if(!o.biz)n.fun=clamp(n.fun-.02);else if(o===n){if(workTime()&&!n.sick){n.money+=.08;n.biz.total+=.08}}else if(n.money>1){n.money-=.05;o.money+=.05;o.biz.total+=.05;n.fun=clamp(n.fun+.15);n.social=clamp(n.social+.08)}}
     else if(n.at==='cafe'||kind(n.at)==='market'){if(n.money>1){n.money-=.06;n.fun=clamp(n.fun+.15);n.social=clamp(n.social+.1)}}
     else if(n.at[0]==='h'||n.at[0]==='z'){n.social=clamp(n.social+.2);n.fun=clamp(n.fun+.1)}
@@ -443,12 +472,13 @@ btn('acts','💲 Rao bán nhà/đất',()=>{if(!sell(me()))say(`${me().name} kh�
 btn('acts','🏪 Mở kinh doanh',()=>{if(!openBiz(me()))say(`${me().name} chưa mở được (cần đủ vốn hoặc đã có cửa hàng).`)});
 btn('acts','🚫 Nghỉ chơi bạn thân nhất',()=>{const n=me(),f=friends(n)[0];if(f)change(n,f,-bond(n.id,f.id)-40);else say(`${n.name} chưa có bạn.`)});
 btn('acts','Đổi hội nhóm',()=>{me().grp=(me().grp+1)%3});
-btn('acts','Đổi nghề',()=>{const n=me(),j=Object.keys(JOBS);n.job=j[(j.indexOf(n.job)+1)%j.length];n.slot='';say(`${n.name} chuyển sang làm ${n.job}.`)});
+btn('acts','Đổi nghề',()=>{const n=me(),j=openJobs();n.job=j[(j.indexOf(n.job)+1)%j.length];n.slot='';say(`${n.name} chuyển sang làm ${n.job}.`)});
 btn('acts','Cho về nhà ngủ',()=>go(me(),me().home,true));
 Object.entries(EXTRA).forEach(([k,v])=>btn('city',`Xây ${v[2]} $${v[3]}`,()=>{if(S.built.includes(k))say(v[2]+' đã có rồi.');else if(S.fund<v[3])say('Quỹ chưa đủ để xây '+v[2]);else{S.fund-=v[3];S.built.push(k);say('Khánh thành '+v[2])}}));
 btn('city','🎊 Lễ hội $150',()=>{if(S.fund>=150&&!S.festival){S.fund-=150;S.festival=1;say('Tối nay có lễ hội ở quảng trường!')}else say('Chưa tổ chức được lễ hội.')});
 Object.entries(DIRS).forEach(([d,v])=>btn('city',`🗺️ Mở hướng ${v} $300`,()=>expand(d)));
 btn('city','👥 Họp nhóm ngay',meet);
+btn('city','🤲 Phúc lợi $0/15/30',()=>{S.welfare=((S.welfare??15)+15)%45;say(`Trợ cấp người khó khăn: $${S.welfare}/ngày.`)});
 btn('city','Thuế +5%',()=>S.tax=Math.min(50,S.tax+5));btn('city','Thuế −5%',()=>S.tax=Math.max(0,S.tax-5));
 btn('city','Ngày làm 6/8/10 giờ',()=>{S.hours=S.hours>=10?6:S.hours+2});
 btn('city','🌧 Mưa / tạnh',()=>{S.w=S.rain?0:2;S.rain=!S.rain});
@@ -515,8 +545,9 @@ function web(){
 }
 $('web').onpointerdown=e=>{const i=e.target.dataset?.i;if(i!==undefined){sel=+i;panel()}};
 function facilities(){
-  $('facs').innerHTML=facs().map(k=>{const f=fac(k),cost=200*f.lv;
-    return`<div>${place(k)[2]} ${'★'.repeat(f.lv)} · $${f.money|0}${f.lv<3?' / $'+cost+' để nâng cấp':' (cấp tối đa)'} · ${(f.last/60)|0} giờ sử dụng hôm qua<div style="height:6px;background:#8884;border-radius:3px"><div style="height:6px;border-radius:3px;background:#f2b705;width:${f.lv<3?Math.min(100,f.money/cost*100):100}%"></div></div></div>`}).join('');
+  const l=S.led?.last||{},row=(t,v)=>`${t} <b>$${(v||0)|0}</b>`;
+  $('facs').innerHTML=`<p>💰 Ngân sách $${S.fund|0}. Hôm qua ${row('thuế thu nhập',l.tax)}, ${row('thuế doanh nghiệp',l.corp)}, ${row('cơ sở nộp',l.remit)}, ${row('phí sử dụng',l.fee)}.<br>${row('Lương từ quỹ cơ sở',l.wage)}, ${row('ngân sách bù lương',l.subsidy)}, ${row('phúc lợi',l.welfare)} (mức $${S.welfare??15}/người).</p>`+facs().map(k=>{const f=fac(k),cost=200*f.lv;
+    return`<div>${place(k)[2]} ${'★'.repeat(f.lv)} · $${f.money|0}${f.lv<3?' / $'+cost+' để nâng cấp':' (cấp tối đa)'} · ${(f.last/60)|0} giờ sử dụng hôm qua<br><small>${staff(k).map(n=>n.name).join(', ')||'chưa có nhân viên'} · lương $${f.y?.wage|0} (bù $${f.y?.sub|0}) · nộp $${f.y?.remit|0}</small><div style="height:6px;background:#8884;border-radius:3px"><div style="height:6px;border-radius:3px;background:#f2b705;width:${f.lv<3?Math.min(100,f.money/cost*100):100}%"></div></div></div>`}).join('');
 }
 function panel(){
   web();facilities();
