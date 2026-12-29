@@ -17,17 +17,28 @@ section{background:var(--card);border:1px solid var(--line);border-radius:10px;p
 button{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:6px;padding:4px 9px;margin:2px;cursor:pointer}
 button:hover,button.on{background:var(--go);color:#17323a}
 #log{max-height:170px;overflow:auto}#event{border:2px solid var(--go)}
+html,body{height:100%}body{padding:0;overflow:hidden}
+main{display:flex;max-width:none;gap:0;height:100vh;height:100dvh}
+#stage{flex:1;position:relative;min-width:0;min-height:0}
+#map{position:absolute;inset:0;width:100%;height:100%!important;aspect-ratio:auto;border-radius:0;cursor:grab}
+#hud{position:absolute;left:8px;top:8px;right:8px;pointer-events:none}#hud>*{pointer-events:auto;background:var(--card);border-radius:8px;padding:2px 8px;width:fit-content;max-width:100%;margin-bottom:4px;opacity:.93}
+#tools{position:absolute;left:8px;bottom:8px}#tools button{background:var(--card)}
+#event{position:absolute;left:8px;right:8px;bottom:48px;max-width:440px;margin:0 auto}
+#dock{width:390px;display:flex;flex-direction:column;border-left:1px solid var(--line);min-height:0}
+#tabs{display:flex;overflow-x:auto;flex:none;padding:4px}#tabs button{white-space:nowrap}
+#panes{overflow:auto;padding:6px;flex:1;min-height:0}#log,#chat{max-height:none}
+@media(max-width:760px){main{flex-direction:column}#stage{flex:none;height:56%}#dock{width:100%;flex:1;border:0}}
 </style>
 </head>
 <body>
 <main>
-<div>
-  <h1>Phố Nhỏ</h1>
+<div id="stage">
   <div id="stat"></div>
   <div id="speed"></div>
   <canvas id="map" width="800" height="520" aria-label="Bản đồ thành phố"></canvas>
-  <button id="focusBtn">🔍 Nhìn gần người đang chọn</button> <button id="homeBtn">🏙️ Về trung tâm</button> <button id="rotL">↺ Xoay</button> <button id="rotR">↻ Xoay</button>
+  <button id="focusBtn">🔍 Nhìn gần người đang chọn</button> <button id="homeBtn">🏙️ Về trung tâm</button> 
   <section><h2>Mạng quan hệ toàn thành phố</h2><svg id="web" viewBox="0 0 600 600" width="100%" style="max-height:620px"></svg><div id="webStat"></div></section>
+  <section><h2>Cố vấn AI</h2><button id="aiBtn">🤖 AI hỗ trợ</button><button id="aiRun">🔮 Phân tích ngay</button><button id="aiApply">✅ Áp dụng đề xuất</button><div id="aiOut"></div><svg id="aiChart" viewBox="0 0 280 62" width="100%"></svg><small>Vàng: hạnh phúc · xanh: giàu · đỏ: tỷ lệ nghèo</small></section>
   <section><h2>Sản xuất và thương mại</h2><div id="prod"></div></section>
   <section><h2>Ngân sách và quỹ cơ sở công cộng</h2><div id="facs"></div></section>
   <section><h2>Nhật ký thành phố</h2><div id="log"></div></section>
@@ -163,6 +174,9 @@ function decideRequests(){
   }
 }
 function city(){
+  (S.kpi??=[]).push(measure());if(S.kpi.length>90)S.kpi.shift();
+  if(S.ai??true)for(const n of S.npcs){n.broke=n.money<20?(n.broke||0)+1:0;
+    if(n.broke>=3&&!n.biz&&!n.away){const best=openJobs().filter(j=>!isProd(JOBS[j][0])).sort((a,b)=>JOBS[b][1]-JOBS[a][1])[rnd(3)];if(best&&JOBS[best][1]>JOBS[n.job][1]){n.job=best;say(`🤖 AI gợi ý ${n.name} chuyển sang làm ${best} để tăng thu nhập.`)}n.broke=0}}
   const day=Math.floor(S.t/1440);
   if(!S.council||day-S.council.day>=30)elect();
   if(S.auto&&day%3===0)decideRequests();
@@ -370,7 +384,7 @@ function meet(){
   mem.forEach((a,i)=>mem.slice(i+1).forEach(b=>change(a,b,2)));
   say(`${GROUPS[g][0]} họp mặt (${mem.length} người).`);
 }
-function spot(n,k){const p=place(k);return outdoor(k)?[p[0]+52+n.dx,p[1]+50+n.dy]:[p[0]+52,p[1]+100]}
+function spot(n,k){const p=place(k);return outdoor(k)?[p[0]+52+n.dx*1.3,p[1]+55+n.dy*3]:[p[0]+52,p[1]+100]}
 function say(m){if(fast)return;const d=Math.floor(S.t/1440)+1,h=Math.floor(S.t/60)%24;S.log.unshift(`Ngày ${d}, ${h}h: ${m}`);S.log.length=Math.min(S.log.length,60)}
 function go(n,k,force){
   n.plan=k; if(force){n.lock=S.t+180;n.s=null}
@@ -401,7 +415,9 @@ function learn(n){
   const st=stateOf(n),row=n.q[st]||(n.q[st]=[night()?2:0,workTime()?2:0,0,0,0]);
   if(n.s!==null){const old=n.q[n.s][n.a];n.q[n.s][n.a]=old+.15*((well(n)-65)/10+valence(n)+.9*Math.max(...row)-old);n.steps++}
   const best=Math.max(...row);
-  const a=Math.random()<eps(n)?rnd(5):pick([0,1,2,3,4].filter(i=>row[i]===best));
+  const hint=(S.ai??true)?[(100-n.energy)/40+(night()?3:0),workTime()?(n.money<60?2.5:1.5):-2,(100-n.social)/90-(n.money<10?2:0),(100-n.social)/60,(100-n.fun)/45]:[0,0,0,0,0];
+  const total=row.map((v,i)=>v+hint[i]),top=Math.max(...total);
+  const a=Math.random()<eps(n)?rnd(5):pick([0,1,2,3,4].filter(i=>total[i]===top));
   const same=n.s!==null&&a===n.a;n.s=st;n.a=a;
   if(!same){const k=target(n,a);if(k!==n.plan)go(n,k)}
 }
@@ -431,6 +447,7 @@ function tick(){
     health(n,m);use(n);ensure(n);if(S.t%30===n.id%30)emotions(n);
     if(S.t%90===n.id*7%90&&!n.path.length&&!(n.lock>S.t))learn(n);
     if(n.sayT>0&&!--n.sayT)n.say='';
+    if(n.next&&S.t>=n.next.t){n.say=n.next.text;n.sayT=30;n.next=null}
     n.energy=clamp(n.energy-.04);n.fun=clamp(n.fun-.025);n.social=clamp(n.social-.025);n.money=Math.max(0,n.money-.015);
     if(n.path.length){
       const[tx,ty]=n.path[0],d=Math.hypot(tx-n.x,ty-n.y);
@@ -447,6 +464,33 @@ function tick(){
   }
   if(S.t%20===0)socialize();
 }
+const PLACE_TALK={cafe:['Cà phê ở đây thơm thật.','Ừ, mình hay ghé để thư giãn.'],park:['Cây xanh mát quá nhỉ?','Đi dạo ở đây dễ chịu hẳn.'],gym:['Hôm nay tập mấy hiệp rồi?','Mới hai thôi, mệt phết!'],library:['Cậu đang đọc cuốn gì thế?','Một cuốn tiểu thuyết, hay lắm.'],square:['Quảng trường hôm nay đông vui ghê.','Ra hóng gió là đúng bài.'],cinema:['Phim này nghe nói hay lắm.','Vậy xem xong bàn tiếp nhé.'],market:['Rau hôm nay tươi quá.','Hàng từ trang trại mình đấy.'],clinic:['Bạn cũng đến khám à?','Ừ, kiểm tra cho yên tâm.'],school:['Lớp hôm nay thế nào?','Bọn trẻ hiếu động lắm!'],farm:['Vụ này có vẻ được mùa.','Trời thuận là mừng rồi.'],plant:['Đơn hàng xuất đi nhiều ghê.','Làm không ngơi tay luôn.'],office:['Dự án của cậu xong chưa?','Sắp rồi, còn chút nữa.']};
+function talk(a,b,bad){
+  const v=bond(a.id,b.id),nm=b.name,o=[],add=(c,x,y,w=1)=>{if(c)for(let i=0;i<w;i++)o.push([x,y])};
+  if(bad){add(1,`${nm}, sao hôm trước cậu lỡ hẹn?`,'Mình bận thật mà, đừng trách!');add(1,'Cậu lúc nào cũng chỉ nghĩ cho mình.','Nói vậy là không công bằng!');add(a.debt>0,'Đang rầu chuyện nợ, đừng đùa nữa.','Ai đùa đâu mà cáu!')}
+  else{
+    add(a.sick,'Mình đang ốm, mệt quá...',v>=40?'Để mình đưa đi trạm xá nhé.':'Cậu nên đi khám sớm đi.',5);
+    add(b.sick,`${nm} trông xanh xao thế?`,'Ừ, mình bị ốm mấy hôm nay.',5);
+    add(a.money<20,'Tháng này mình kẹt tiền quá.',v>=40?'Cần gì cứ bảo mình.':'Thử tìm việc khác xem sao.',3);
+    add(a.biz,`Ghé ${a.biz?.name} của mình nhé!`,'Nhất định, nhớ giảm giá đấy.',2);
+    add(b.biz,`Tiệm ${b.biz?.name} dạo này sao rồi?`,b.biz?.total>0?'Khách đông, cũng có lãi.':'Ế lắm, đang lo đây.',2);
+    add(a.e[0]>55,'Hôm nay mình vui lắm!','Có chuyện gì tốt kể nghe với!',2);
+    add(a.e[1]>40||a.e[4]>40,'Dạo này mình thấy hơi buồn.',v>=40?'Mình ở đây, cứ kể đi.':'Cố lên, rồi sẽ ổn.',3);
+    add(S.w===2,'Mưa suốt, ướt hết cả người.','Nhớ mang dù nhé.',2);add(S.w===3,'Bão to quá, đáng sợ thật.','Về sớm cho an toàn.',4);
+    add(S.w===0,'Nắng đẹp nhỉ!','Ừ, thời tiết thế này thích thật.');
+    add(S.council&&S.t/1440-S.council.day<3,'Cậu thấy hội đồng mới thế nào?','Mong họ lo cho dân.',3);
+    add(Object.keys(S.req||{}).length,'Thành phố mình nên có thêm tiện ích.','Đồng ý, để xem hội đồng quyết sao.');
+    add(PLACE_TALK[kind(a.at)],...(PLACE_TALK[kind(a.at)]||[]),3);
+    add(hour()<10,`Chào buổi sáng, ${nm}!`,'Chào, chúc một ngày tốt lành.',2);add(hour()>=18,'Tối nay cậu làm gì?','Về nghỉ sớm, mai còn đi làm.',2);
+    add(v<15,`Chào, mình là ${a.name}.`,`Rất vui được gặp, mình là ${nm}.`,6);
+    add(v>=75,'Cuối tuần lại đi cùng nhau nhé?','Tất nhiên, bạn thân mà!',3);
+    add(a.love===b.id,'Gặp em là hết mệt.'.replace('em',isF(b)?'em':'anh'),'Mình cũng nhớ cậu.',8);
+    add(v<=-30,'...Lâu rồi không nói chuyện.','Ừ. Mình cũng muốn làm hòa.',6);
+  }
+  const[x,y]=o.length?pick(o):['Dạo này sao rồi?','Vẫn ổn, cảm ơn cậu.'];
+  a.say=x;a.sayT=30;b.say='';b.next={t:S.t+20,text:y};
+  if(!fast){(S.chat??=[]).unshift(`${a.name}: ${x}`,`↳ ${nm}: ${y}`);S.chat.length=Math.min(S.chat.length,40)}
+}
 function socialize(){
   const free=S.npcs.filter(n=>!n.away&&n.at&&n.energy>20).sort(()=>Math.random()-.5),done=new Set();
   for(const a of free){
@@ -456,8 +500,7 @@ function socialize(){
     if(bond(a.id,b.id)<=-30&&Math.random()<.8)continue;
     const bad=Math.random()<.05+(a.e[2]+b.e[2])/500+(bond(a.id,b.id)<0?.1:0);
     change(a,b,bad?-7-rnd(10):2+TRAITS[b.trait]*2);
-    a.say=bad?'💢':pick(['Chào bạn!','Ăn gì chưa?','Haha 😄','Dạo này sao?','Đi chơi không?']);b.say=bad?'😤':pick(['👋','Ừ nhỉ!','Vui ghê','😊']);
-    a.sayT=b.sayT=25;a.social=clamp(a.social+8);b.social=clamp(b.social+8);
+    talk(a,b,bad);a.social=clamp(a.social+8);b.social=clamp(b.social+8);
   }
 }
 function change(a,b,v){
@@ -590,7 +633,58 @@ function production(){
   const st=stock(),l=S.led?.last||{},bar=(t,v,c)=>`<div>${t}: <b>${v|0}</b><div style="height:7px;background:#8884;border-radius:4px"><div style="height:7px;border-radius:4px;background:${c};width:${Math.min(100,v)}%"></div></div></div>`;
   $('prod').innerHTML=`🌾 ${S.farm||0} trang trại · 🏭 ${S.plant||0} nhà máy · giá xuất ${Math.round((S.price||1)*100)}% · chính sách: ${MODES[S.mode||0]}`+bar('Kho lương thực',st.food,'#3fae7a')+bar('Kho hàng hóa',st.goods,'#2e86ab')+`Hôm qua: bán cho cư dân $${(l.sale||0)|0}, xuất khẩu $${(l.export||0)|0}, trả công sản xuất $${(l.prodwage||0)|0}.`;
 }
+function measure(){
+  const l=S.npcs,m=f=>l.reduce((t,n)=>t+f(n),0)/l.length;l.forEach(ensure);
+  const happy=Math.max(0,Math.min(100,m(n=>well(n)+valence(n)*20))),rich=m(n=>Math.min(100,n.money/2)),poor=m(n=>n.money<20?100:0);
+  return{happy,rich,poor,score:happy*.5+rich*.3+(100-poor)*.2+Math.min(10,S.fund/200)};
+}
+const PLANS=[['Giữ nguyên',()=>{}],['Giảm thuế 5%',()=>S.tax=Math.max(0,S.tax-5)],['Tăng thuế 5%',()=>S.tax=Math.min(50,S.tax+5)],
+  ['Phúc lợi cao $30',()=>S.welfare=30],['Phúc lợi $0',()=>S.welfare=0],['Làm việc 6 giờ',()=>S.hours=6],['Làm việc 8 giờ',()=>S.hours=8],
+  ['Xuất hết hàng dư',()=>S.mode=1],['Thêm trang trại',()=>approve('farm')],['Thêm nhà máy',()=>approve('plant')]];
+function rollout(base,plan,seed){
+  const keep=S,random=Math.random,wasFast=fast;let x=seed;
+  try{
+    Math.random=()=>{x=(x*48271)%2147483647;return x/2147483647};
+    S=JSON.parse(base);fast=true;PLANS[plan][1]();
+    for(let i=0;i<10080;i++)tick();
+    return measure();
+  }finally{S=keep;Math.random=random;fast=wasFast}
+}
+let busy=false;
+function analyze(){
+  if(busy||VIEW)return;busy=true;
+  const base=JSON.stringify(S),seed=1+rnd(1e6),res=[],origin=S;
+  const step=i=>{
+    if(S!==origin){busy=false;return}
+    $('aiOut').textContent=`Đang mô phỏng phương án ${i+1}/${PLANS.length}…`;
+    setTimeout(()=>{
+      try{res.push({i,...rollout(base,i,seed)})}catch(e){console.error(e)}
+      if(i+1<PLANS.length)step(i+1);else decidePlan(res,origin);
+    },30);
+  };
+  step(0);
+}
+function decidePlan(res,origin){
+  busy=false;if(S!==origin||!res.length)return;
+  const now=res.find(r=>r.i===0)||res[0],best=[...res].sort((a,b)=>b.score-a.score)[0],gain=best.score-now.score;
+  const list=S.council?.list||[],yes=list.filter(m=>m.p==='service'?best.rich>=now.rich-1:best.happy>=now.happy-1).length;
+  const pass=best.i!==0&&gain>1&&yes*2>list.length,apply=pass&&S.auto;
+  if(apply){PLANS[best.i][1]();say(`🤖 Hội đồng theo AI: ${PLANS[best.i][0]} (${yes}/${list.length} phiếu).`)}
+  S.advice={day:Math.floor(S.t/1440),best:best.i,yes,all:list.length,done:apply||best.i===0,
+    top:[...res].sort((a,b)=>b.score-a.score).slice(0,4).map(r=>[PLANS[r.i][0],r.score|0,r.happy|0,r.rich|0])};
+  S.aiDay=S.advice.day;advisor();save();
+}
+function advisor(){
+  const a=S.advice,k=S.kpi||[],line=(f,c)=>`<polyline fill="none" stroke="${c}" stroke-width="2" points="${k.map((v,i)=>[i*280/Math.max(1,k.length-1),60-v[f]*.6])}"/>`;
+  if(!busy)$('aiOut').innerHTML=a?`<p>Ngày ${a.day+1}: đề xuất <b>${PLANS[a.best][0]}</b>, ${a.yes}/${a.all} phiếu thuận, ${a.done?'đã xử lý':'chưa áp dụng'}.</p>`+a.top.map(([n,sc,h,r])=>`<div>${n}: <b>${sc}</b> điểm (vui ${h}, giàu ${r})<div style="height:6px;border-radius:3px;background:#f2b705;width:${Math.min(100,sc)}%"></div></div>`).join(''):'Chưa phân tích.';
+  $('aiChart').innerHTML=line('happy','#f2b705')+line('rich','#3fae7a')+line('poor','#e4572e');
+  $('aiBtn').textContent=(S.ai??true)?'🤖 AI hỗ trợ: bật':'🤖 AI hỗ trợ: tắt';
+}
+$('aiBtn').onclick=()=>{S.ai=!(S.ai??true);advisor();save()};
+$('aiRun').onclick=analyze;
+$('aiApply').onclick=()=>{const a=S.advice;if(a&&!a.done&&!busy){PLANS[a.best][1]();a.done=true;say(`🤖 Áp dụng: ${PLANS[a.best][0]}.`);advisor();save()}};
 function panel(){
+  advisor();
   production();
   web();facilities();
   gov();if($('people').children.length!==S.npcs.length)list();
@@ -608,17 +702,27 @@ function panel(){
 const T=window.THREE;let R,scene,cam,sun,amb,town,rain,clouds,sig='',yaw=0,pitch=.85,dist=900,tx=30,tz=-110,focus=false,near=180;
 const people=[],tex={};
 const mat=c=>new T.MeshLambertMaterial({color:c});
-function mesh(g,c,x,y,z,parent){const m=new T.Mesh(g,mat(c));m.position.set(x,y,z);parent.add(m);return m}
+function mesh(g,c,x,y,z,parent){const m=new T.Mesh(g,mat(c));m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;parent.add(m);return m}
 const box=(w,h,d,c,x,y,z,p)=>mesh(new T.BoxGeometry(w,h,d),c,x,y,z,p);
 function label(t){
   if(!tex[t]){const cv=document.createElement('canvas');cv.width=256;cv.height=48;const g=cv.getContext('2d');g.font='bold 24px sans-serif';g.textAlign='center';g.lineWidth=5;g.strokeStyle='#fff';g.strokeText(t,128,32);g.fillStyle='#17323a';g.fillText(t,128,32);tex[t]=new T.SpriteMaterial({map:new T.CanvasTexture(cv),depthTest:false})}
   return tex[t];
 }
+function bubble(t){
+  const key='§'+t;if(tex[key])return tex[key];
+  const cv=document.createElement('canvas');cv.width=384;cv.height=120;const g=cv.getContext('2d');g.font='26px sans-serif';g.textAlign='center';
+  const lines=[''];for(const w of t.split(' ')){const l=lines[lines.length-1];if((l+' '+w).length>26&&l)lines.push(w);else lines[lines.length-1]=(l+' '+w).trim()}
+  const h=lines.length*32+18;g.fillStyle='#fffffff0';g.strokeStyle='#17323a';g.lineWidth=3;
+  g.beginPath();g.moveTo(20,120-h);g.arcTo(380,120-h,380,116,16);g.arcTo(380,116,4,116,16);g.arcTo(4,116,4,120-h,16);g.arcTo(4,120-h,380,120-h,16);g.closePath();g.fill();g.stroke();
+  g.fillStyle='#17323a';lines.forEach((l,i)=>g.fillText(l,192,120-h+34+i*32));
+  return tex[key]=new T.SpriteMaterial({map:new T.CanvasTexture(cv),depthTest:false});
+}
 function sprite(t,y,p){const sp=new T.Sprite(label(t));sp.scale.set(96,18,1);sp.position.y=y;p.add(sp);return sp}
 function init3D(){
   R=new T.WebGLRenderer({canvas:$('map'),antialias:true});
-  scene=new T.Scene();cam=new T.PerspectiveCamera(45,1.5,1,12000);
-  sun=new T.DirectionalLight(0xfff2d0,.8);amb=new T.AmbientLight(0xffffff,.5);scene.add(sun,amb);
+  R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;R.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
+  scene=new T.Scene();scene.fog=new T.Fog(0x8ecdf0,1800,7000);cam=new T.PerspectiveCamera(45,1.5,1,12000);
+  sun=new T.DirectionalLight(0xfff2d0,.8);amb=new T.AmbientLight(0xffffff,.5);scene.add(sun,amb,sun.target);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-800,right:800,top:800,bottom:-800,far:2500});sun.shadow.bias=-.001;
   town=new T.Group();scene.add(town);
   const pts=[];for(let i=0;i<1500;i++)pts.push(rnd(900)-450,rnd(400),rnd(800)-400);
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pts,3));
@@ -676,6 +780,16 @@ function shopShape(g,o){
   if(t===3)for(const x of[-30,30]){const w=mesh(new T.TorusGeometry(8,3,8,16),0x222222,x,9,20,g)}
   if(t===4){cyl(9,20,0xd9a679,32,44,-18,g);cyl(1.5,18,0xd7263d,35,60,-18,g)}
 }
+let lampMat,grass;
+function scenery(g,x0,x1,y0,y1,av){
+  lampMat??=new T.MeshLambertMaterial({color:0xfff3c4});
+  for(let y=142+135*Math.ceil((y0-30)/135);y<=y1;y+=135){
+    for(const d of[-18,18])box(x1-x0,3,9,0xcfc8b8,(x0+x1)/2-400,0,y+d-350,g);
+    for(let x=x0+70;x<x1;x+=190){if(av.some(v=>Math.abs(v-x)<30))continue;box(2.5,42,2.5,0x39474d,x-400,21,y-19-350,g);const b=new T.Mesh(new T.SphereGeometry(5,8,8),lampMat);b.position.set(x-400,44,y-19-350);g.add(b)}
+  }
+  for(let i=0;i<90;i++){const x=x0-60+(i*137)%(x1-x0+120),y=i%2?y0-45-(i*29)%40:y1+35+(i*31)%60;if(i%3)tree(g,x-400,y-350);else mesh(new T.SphereGeometry(7,8,6),[0x4f9a55,0xe98ab0,0xf2d14e][i%9/3],x-400,4,y-350,g)}
+  for(let i=0;i<10;i++){const x=x0-150+i*(x1-x0+300)/9;mesh(new T.ConeGeometry(130+i%3*40,70+i%4*20,7),i%2?0x6f9c78:0x5f8a70,x-400,25,y0-800-(i%3)*80,g)}
+}
 function streets(keys){
   const ps=keys.map(place),xs=ps.map(p=>p[0]),ys=ps.map(p=>p[1]),x0=Math.min(...xs)-20,x1=Math.max(...xs)+140,y0=Math.min(...ys),y1=Math.max(...ys)+112;
   const g=new T.Group();town.add(g);
@@ -686,6 +800,7 @@ function streets(keys){
     for(const v of av)for(const d of[-24,24])for(let z=-9;z<=9;z+=6)box(9,1,3,0xffffff,v+d-400,2,y-350+z,g);
   }
   for(const v of av){box(26,2,y1-y0,0x4d5a60,v-400,.3,(y0+y1)/2-350,g);for(let y=y0+15;y<y1;y+=45)box(2,1,18,0xf2b705,v-400,2,y-350,g)}
+  scenery(g,x0,x1,y0,y1,av);
   for(let i=0;i<S.trees*8;i++){const v=av[i%av.length],y=y0+40+Math.floor(i/av.length)*67%(y1-y0-60);tree(g,v-400+(i%2?19:-19),y-350)}
 }
 const FEMALE=['Chi','Hà','Lan','Ngọc','Quỳnh','Trang','Vy','Mai','Thảo','Yến'];
@@ -695,13 +810,13 @@ const mood=n=>!n.path.length&&n.at===n.home&&night()?'sleep':n.sick?'sick':n.e?.
 const faces={};
 function faceMat(m,f){
   const key=m+f;if(faces[key])return faces[key];
-  const cv=document.createElement('canvas');cv.width=cv.height=64;const g=cv.getContext('2d');
+  const cv=document.createElement('canvas');cv.width=cv.height=128;const g=cv.getContext('2d');g.scale(2,2);
   g.strokeStyle=g.fillStyle='#2b1b14';g.lineWidth=3;g.lineCap='round';
   const line=(a,b,c,d)=>{g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke()};
   for(const[x,d]of[[20,1],[44,-1]]){
     if(m==='sleep'||m==='happy'){g.beginPath();g.arc(x,28,6,m==='happy'?Math.PI:0,m==='happy'?2*Math.PI:Math.PI);g.stroke()}
     else if(m==='sick'){line(x-5,23,x+5,31);line(x+5,23,x-5,31)}
-    else{g.beginPath();g.arc(x,28,4,0,7);g.fill();if(m==='tired')line(x-6,25,x+6,25)}
+    else{g.fillStyle='#fff';g.beginPath();g.arc(x,28,6,0,7);g.fill();g.fillStyle='#2b1b14';g.beginPath();g.arc(x,28.5,3.6,0,7);g.fill();g.fillStyle='#fff';g.fillRect(x,26,1.8,1.8);g.fillStyle='#2b1b14';if(m==='tired')line(x-6,25,x+6,25)}
     if(f)line(x-5*d,24,x-9*d,20);
     if(m==='angry')line(x-7*d,14,x+6*d,21);else if(m==='sad')line(x-7*d,20,x+6*d,14);else if(!f)line(x-7,18,x+7,18);
   }
@@ -714,20 +829,24 @@ function faceMat(m,f){
 }
 function person(n){
   const g=new T.Group(),f=isF(n),fig=g.fig=new T.Group();g.add(fig);scene.add(g);fig.scale.setScalar(1.5);
-  const hair=[0x2b1b14,0x4a2c17,0x111111,0x7a4a21][n.id%4];
-  g.legs=[-3,3].map(x=>box(3,10,3,f?0xf1c27d:0x2f3e56,x,5,0,fig));
-  g.body=f?mesh(new T.ConeGeometry(8,16,12),0xffffff,0,17,0,fig):box(12,13,7,0xffffff,0,16.5,0,fig);
-  g.arms=[-1,1].map(d=>{const a=box(2.6,11,2.6,0xf1c27d,d*(f?6:7.6),17,0,fig);a.rotation.z=d*(f?.35:.1);return a});
-  const head=g.head=new T.Group();head.position.y=30;fig.add(head);
-  g.skin=mesh(new T.SphereGeometry(6,16,12),0xf1c27d,0,0,0,head);
-  mesh(new T.SphereGeometry(6.6,16,8,0,2*Math.PI,0,Math.PI*.36),hair,0,.3,-.4,head);
-  if(f){box(11,13,3,hair,0,-3,-5,head);mesh(new T.SphereGeometry(2,8,8),0xe4572e,4.5,5,0,head)}
-  else box(10,5,3,hair,0,2,-4.6,head);
-  g.face=new T.Mesh(new T.PlaneGeometry(10,10),faceMat('normal',f));g.face.position.z=6.3;head.add(g.face);
-  g.hat=mesh(new T.CylinderGeometry(3.6,4.4,5,12),0xf2b705,0,8,0,head);
-  g.apron=box(8,9,1,0xffffff,0,14,f?6.5:4,fig);
+  const hair=[0x2b1b14,0x4a2c17,0x111111,0x8a5424,0xb5651d][n.id%5],skin=0xf1c27d,pants=f?skin:[0x2f3e56,0x4b4b52,0x5a4632][n.id%3];
+  const cy=(a,b,h,c,x,y,z,p)=>mesh(new T.CylinderGeometry(a,b,h,10),c,x,y,z,p),ball=(r,c,x,y,z,p)=>mesh(new T.SphereGeometry(r,12,10),c,x,y,z,p);
+  const limb=(x,y)=>{const q=new T.Group();q.position.set(x,y,0);fig.add(q);return q};
+  g.legs=[-2.6,2.6].map(x=>{const q=limb(x,11);cy(1.7,1.3,10,pants,0,-5,0,q);box(3,2,5,0x33241c,0,-10,1,q);return q});
+  g.body=f?cy(3.6,7.6,13,0xffffff,0,17,0,fig):cy(5.6,4.4,13,0xffffff,0,17,0,fig);
+  const sh=ball(f?3.8:5.7,0xffffff,0,23,0,fig);sh.scale.y=.45;sh.material=g.body.material;
+  cy(1.5,1.7,3,skin,0,24.6,0,fig);
+  g.arms=[-1,1].map(d=>{const q=limb(d*(f?4.8:6.6),22.5);const u=cy(1.6,1.4,5,0xffffff,0,-2.5,0,q);u.material=g.body.material;cy(1.2,1,6,skin,0,-8,0,q);ball(1.5,skin,0,-11.5,0,q);q.rotation.z=d*(f?.22:.1);return q});
+  const head=g.head=new T.Group();head.position.y=31;fig.add(head);
+  g.skin=ball(6,skin,0,0,0,head);ball(.9,0xe3ab6b,0,-.6,6.3,head);for(const x of[-6,6])ball(1.3,skin,x,-.3,0,head);
+  mesh(new T.SphereGeometry(6.6,18,10,0,2*Math.PI,0,Math.PI*.36),hair,0,.3,-.5,head);
+  if(f){const k=n.id%3;if(k===0){box(11,13,3,hair,0,-3,-5,head)}else if(k===1){ball(3.4,hair,0,6,-4,head)}else for(const x of[-6,6])cy(1.8,1,11,hair,x,-3,-2,head);ball(1.6,0xe4572e,4.5,5,0,head)}
+  else{const back=ball(5.6,hair,0,1,-1.6,head);back.scale.z=.85}
+  g.face=new T.Mesh(new T.PlaneGeometry(10,10),faceMat('normal',f));g.face.position.z=6.45;head.add(g.face);
+  g.hat=cy(3.6,4.4,5,0xf2b705,0,8,0,head);
+  g.apron=box(7,9,1,0xffffff,0,15,f?6:5,fig);
   g.ring=mesh(new T.CylinderGeometry(16,16,1,24),0xf2b705,0,1,0,g);
-  g.tag=sprite(' ',64,g);g.bub=sprite(' ',80,g);return g;
+  g.traverse(m=>m.receiveShadow=false);g.tag=sprite(' ',64,g);g.bub=sprite(' ',92,g);g.bub.scale.set(120,38,1);return g;
 }
 function pose(g,n){
   const m=mood(n),walk=n.path.length,t=performance.now()/110+n.id,lie=m==='sleep';
@@ -739,15 +858,15 @@ function pose(g,n){
   g.fig.rotation.x=lie?-Math.PI/2:weak?.18:0;g.fig.position.y=lie?5:walk?Math.abs(Math.sin(t))*2:0;
   g.head.rotation.x=weak?.25:0;
   g.legs.forEach((l,i)=>l.rotation.x=walk?Math.sin(t+i*Math.PI)*.7:0);
-  g.arms.forEach((a,i)=>a.rotation.x=walk?Math.sin(t+(1-i)*Math.PI)*.6:m==='happy'&&n.say?-2.4:0);
+  g.arms.forEach((a,i)=>a.rotation.x=walk?Math.sin(t+(1-i)*Math.PI)*.6:m==='happy'&&n.say&&i===1?-2.4:0);
   g.rotation.y=lie?0:walk?Math.atan2(n.path[0][0]-n.x,n.path[0][1]-n.y):yaw;
 }
 const SKY=[0x8ecdf0,0xb6c6d1,0x8296a5,0x55636f];
 function draw(){
   if(!T)return;
   if(!R)init3D();
-  const cv=$('map'),w=cv.clientWidth,hh=Math.round(w/1.5);
-  if(cv.width!==w||cv.height!==hh)R.setSize(w,hh,false);
+  const cv=$('map'),w=cv.clientWidth,hh=cv.clientHeight;
+  if(w&&hh&&(cv._w!==w||cv._h!==hh)){cv._w=w;cv._h=hh;R.setSize(w,hh,false);cam.aspect=w/hh;cam.updateProjectionMatrix()}
   const keys=[...Object.keys(DECOR),...Object.keys(BASE),...S.built,...ids().map(i=>'z'+i),...S.civic.map((_,i)=>'v'+i),...branches('farm'),...branches('plant'),...S.npcs.filter(n=>n.biz).map(n=>'q'+n.id)],now=keys.map(k=>k+place(k)[2]).join()+S.trees+S.hosp+(S.npcs.length/10|0)+(S.council?.day)+Object.values(S.fac||{}).map(f=>f.lv).join('');
   if(now!==sig){sig=now;town.children.slice().forEach(o=>{o.traverse(m=>m.geometry&&m.isMesh&&m.geometry.dispose());town.remove(o)});for(const k in builds)delete builds[k];streets(keys);keys.forEach(building)}
   if(Object.keys(tex).length>700)for(const k in tex){tex[k].map.dispose();tex[k].dispose();delete tex[k]}
@@ -756,14 +875,15 @@ function draw(){
     const g=people[i]||(people[i]=person(n));const inn=!n.away&&!n.path.length&&n.at&&!outdoor(n.at);g.visible=!n.away&&!inn;
     if(inn)(inside[n.at]||(inside[n.at]=[])).push((n===me()?'★':'')+n.name+(n.sick?'🤒':'')+(night()&&n.at===n.home?'💤':''));
     g.position.set(n.x-400,0,n.y-350);g.ring.visible=n===me();pose(g,n);
+    const z=Math.max(.22,Math.min(1,(focus?near:dist)/650));g.tag.scale.set(96*z,18*z,1);g.bub.scale.set(120*z,38*z,1);g.tag.position.y=60+4*z;g.bub.position.y=62+30*z;
     g.tag.material=label(n.name+(n.sick?' 🤒':'')+(n.biz?' 🏪':''));
-    const b=n.say||(n.at===n.home&&night()?'💤':'');g.bub.visible=!!b;if(b)g.bub.material=label(b);
+    const b=n.say||(n.at===n.home&&night()?'💤':'');g.bub.visible=!!b;if(b)g.bub.material=bubble(b);
   });
   people.slice(S.npcs.length).forEach(g=>g.visible=false);
   for(const k in builds){const a=inside[k]||[];builds[k].who.forEach((w,i)=>{const t=a.slice(i*3,i*3+3).join(', ')+(i===2&&a.length>9?' +'+(a.length-9):'');w.visible=!!t;if(t)w.material=label(t)})}
   const h=S.t/60%24,day=Math.max(0,Math.min(1,Math.sin((h-5)/15*Math.PI)*2)),wx=S.w||0;
   scene.background=new T.Color(0x0e1a3a).lerp(new T.Color(SKY[wx]),day);
-  sun.intensity=day*[.8,.55,.35,.2][wx];amb.intensity=.35+day*.25;sun.position.set(Math.cos((h-6)/12*Math.PI)*500,Math.max(80,day*600),200);
+  sun.intensity=day*[.8,.55,.35,.2][wx];amb.intensity=.35+day*.25;scene.fog.color.copy(scene.background);lampMat&&lampMat.emissive.setHex(day<.5?0xffc857:0);
   if(wx===3&&Math.random()<.02)amb.intensity=1.6;
   rain.visible=wx>1;
   if(rain.visible){const a=rain.geometry.attributes.position;for(let i=0;i<a.count;i++){let y=a.getY(i)-(wx===3?12:7);if(y<0)y=400;a.setY(i,y)}a.needsUpdate=true}
@@ -771,37 +891,42 @@ function draw(){
   const sn=me(),cx=focus?sn.x-400:tx,cz=focus?sn.y-350:tz,d=focus?near:dist;
   cam.position.set(cx+Math.sin(yaw)*Math.cos(pitch)*d,Math.sin(pitch)*d,cz+Math.cos(yaw)*Math.cos(pitch)*d);cam.lookAt(cx,focus?25:0,cz);
   rain.position.set(cx,0,cz);
+  sun.position.set(cx+Math.cos((h-6)/12*Math.PI)*500,Math.max(150,day*600),cz+250);sun.target.position.set(cx,0,cz);
   R.render(scene,cam);
 }
 const fingers=new Map();let moved=0,gap=0;
 const zoom=v=>focus?near=Math.max(90,Math.min(600,v*near/dist)):dist=Math.max(300,Math.min(4000,v));
 $('focusBtn').onclick=()=>{focus=!focus;pitch=focus?.4:.85;$('focusBtn').classList.toggle('on',focus)};
-$('map').onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);fingers.set(e.pointerId,[e.clientX,e.clientY]);if(fingers.size===1)moved=0;gap=0};
-function pan(dx,dy){
-  if(focus){tx=me().x-400;tz=me().y-350;focus=false;$('focusBtn').classList.remove('on')}
-  const k=dist/700,c=Math.cos(yaw),n=Math.sin(yaw);
-  tx=Math.max(-1800,Math.min(2600,tx-(dx*c+dy*n)*k));tz=Math.max(-1500,Math.min(1200,tz-(dy*c-dx*n)*k));
-}
-$('homeBtn').onclick=()=>{tx=30;tz=-110;dist=900;yaw=0;focus=false;$('focusBtn').classList.remove('on')};
-$('rotL').onclick=()=>yaw-=.4;$('rotR').onclick=()=>yaw+=.4;
-$('map').oncontextmenu=e=>e.preventDefault();
-addEventListener('keydown',e=>{const m={ArrowLeft:[60,0],ArrowRight:[-60,0],ArrowUp:[0,60],ArrowDown:[0,-60]}[e.key];if(m){e.preventDefault();pan(...m)}});
+let twist=null,lastTap=0;
+const two=()=>{const[a,b]=[...fingers.values()];return{d:Math.hypot(a[0]-b[0],a[1]-b[1]),a:Math.atan2(b[1]-a[1],b[0]-a[0]),y:(a[1]+b[1])/2}};
+const tilt=v=>pitch=Math.max(.12,Math.min(1.45,v));
+$('map').onpointerdown=e=>{try{e.target.setPointerCapture(e.pointerId)}catch(x){}fingers.set(e.pointerId,[e.clientX,e.clientY]);if(fingers.size===1)moved=0;twist=null};
 $('map').onpointermove=e=>{
   const o=fingers.get(e.pointerId);if(!o)return;
   const dx=e.clientX-o[0],dy=e.clientY-o[1];fingers.set(e.pointerId,[e.clientX,e.clientY]);moved+=Math.abs(dx)+Math.abs(dy);
-  if(fingers.size===2){const[a,b]=[...fingers.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(gap&&d)zoom(dist*gap/d);gap=d;moved=99}
-  else if(e.buttons&2||e.shiftKey){yaw-=dx*.006;pitch=Math.max(.25,Math.min(1.45,pitch+dy*.005))}
+  if(fingers.size===2){
+    const t=two();moved=99;
+    if(twist){if(t.d)zoom(dist*twist.d/t.d);yaw-=Math.atan2(Math.sin(t.a-twist.a),Math.cos(t.a-twist.a));tilt(pitch+(t.y-twist.y)*.006)}
+    twist=t;
+  }else if(e.buttons&6||e.shiftKey||e.ctrlKey){yaw-=dx*.006;tilt(pitch+dy*.005)}
   else if(moved>8)pan(dx,dy);
 };
-$('map').onpointercancel=e=>fingers.delete(e.pointerId);
+$('map').onpointercancel=e=>{fingers.delete(e.pointerId);twist=null};
 $('map').onpointerup=e=>{
-  fingers.delete(e.pointerId);if(moved>8||!R)return;
+  fingers.delete(e.pointerId);twist=null;if(moved>8||!R||fingers.size)return;
   const r=e.target.getBoundingClientRect(),ray=new T.Raycaster();
   ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:1-(e.clientY-r.top)/r.height*2},cam);
-  let best=null,bd=18;S.npcs.forEach((n,i)=>{if(n.away||(!n.path.length&&!outdoor(n.at)))return;const d=ray.ray.distanceToPoint(new T.Vector3(n.x-400,28,n.y-350));if(d<bd){bd=d;best=i}});
-  if(best!==null){sel=best;panel()}
+  let best=null,bd=20;S.npcs.forEach((n,i)=>{if(n.away||(!n.path.length&&!outdoor(n.at)))return;const d=ray.ray.distanceToPoint(new T.Vector3(n.x-400,28,n.y-350));if(d<bd){bd=d;best=i}});
+  if(best!==null){sel=best;showTab(0);panel()}
+  const now=performance.now();
+  if(now-lastTap<320){
+    if(best!==null){focus=true;tilt(.35)}
+    else{const q=ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),new T.Vector3());if(q){tx=q.x;tz=q.z;focus=false;dist=Math.max(300,dist*.55)}}
+    $('focusBtn').classList.toggle('on',focus);
+  }
+  lastTap=now;
 };
-$('map').addEventListener('wheel',e=>{e.preventDefault();zoom(dist*(e.deltaY>0?1.1:.9))},{passive:false});
+$('map').addEventListener('wheel',e=>{e.preventDefault();zoom(dist*Math.exp(Math.max(-100,Math.min(100,e.deltaY))*.0015))},{passive:false});
 function save(){if(VIEW)return;try{localStorage.setItem('phonho4',JSON.stringify(S))}catch(e){}}
 try{S=JSON.parse(localStorage.getItem('phonho4'))}catch(e){}
 if(!S||!S.npcs)fresh();
@@ -834,7 +959,7 @@ $('trainBtn').onclick=()=>{
 };
 list();drawEvent();panel();$('speed').children[2].classList.add('on');speed=6;
 if(VIEW){
-  ['speed','event','acts','voteBtn','cityBox','trainBtn','shareBtn'].forEach(i=>$(i).style.display='none');
+  ['speed','event','acts','voteBtn','aiBtn','aiRun','aiApply','cityBox','trainBtn','shareBtn'].forEach(i=>$(i).style.display='none');
   $('net').textContent='Đang kết nối tới thành phố…';
   if(window.Peer){
     const peer=new Peer();
@@ -848,10 +973,22 @@ if(VIEW){
 }
 let last=performance.now(),acc=0,count=0;
 setInterval(()=>{
-  const now=performance.now();if(!VIEW){acc+=Math.min(now-last,1200)/1000*speed;while(acc>=1){tick();acc--}if(++count%4===0)panel()}last=now;
+  const now=performance.now();if(!VIEW){acc+=Math.min(now-last,1200)/1000*speed;while(acc>=1){tick();acc--}if(++count%4===0){panel();if(speed&&(S.ai??true)&&Math.floor(S.t/1440)-(S.aiDay??0)>=15)analyze()}}last=now;
 },100);
 (function loop(){draw();requestAnimationFrame(loop)})();
 setInterval(save,5000);
+const box_=id=>$(id).closest('section');
+const TABS=[['👤 Cư dân',['people','info','away']],['🏙️ Thành phố',['cityBox','reqs','shareBtn']],['🏛️ Hội đồng',['gov','aiOut','chart']],['💰 Kinh tế',['prod','facs']],['🕸️ Quan hệ',['web']],['💬 Nhật ký',['chat','log']]];
+const hud=document.createElement('div'),tools=document.createElement('div'),dock=document.createElement('div'),tabs=document.createElement('div'),panes=document.createElement('div'),chatBox=document.createElement('section');
+hud.id='hud';tools.id='tools';dock.id='dock';tabs.id='tabs';panes.id='panes';chatBox.innerHTML='<h2>Trò chuyện</h2><div id="chat"></div>';
+const main=document.querySelector('main'),stage=$('stage');hud.append($('stat'),$('speed'));tools.append($('focusBtn'),$('homeBtn'));stage.append(hud,tools,$('event'));
+panes.append(chatBox);dock.append(tabs,panes);main.append(dock);
+const pages=TABS.map(([name,ids],i)=>{const page=document.createElement('div');ids.forEach(id=>{const sec=id==='cityBox'?$(id):box_(id);page.append(sec)});panes.append(page);const b=document.createElement('button');b.textContent=name;b.onclick=()=>showTab(i);tabs.append(b);return page});
+[...main.children].forEach(c=>{if(c!==stage&&c!==dock)c.remove()});
+function showTab(i){pages.forEach((p,j)=>{p.hidden=i!==j;tabs.children[j].classList.toggle('on',i===j)});panes.scrollTop=0}
+function chatPanel(){$('chat').textContent='';(S.chat||[]).forEach(t=>{const d=document.createElement('div');d.textContent=t;$('chat').append(d)})}
+setInterval(chatPanel,1500);showTab(0);
+const tip=document.createElement('small');tip.textContent='Kéo: di chuyển · chuột phải kéo hoặc hai ngón xoay: đổi góc · lăn hoặc chụm: phóng · nhấp đúp: tới gần';hud.append(tip);setTimeout(()=>tip.remove(),15000);
 </script>
 </body>
 </html>
