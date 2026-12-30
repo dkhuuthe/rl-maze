@@ -122,7 +122,7 @@ const speedOf=()=>20+(good()?1:.4)*(lv('bus')*4+lv('tram')*7);
 const temperature=()=>Math.round([24,32,26,19][season()]+[2,0,-3,-5][S.w||0]-Math.min(6,green()*.2)+(S.npcs.length/40));
 function upkeep(){
   const levels=facs().reduce((a,k)=>a+fac(k).lv,0),roads=Object.values(S.dir||{}).reduce((a,b)=>a+b,0);
-  return levels*3+(S.civic?.length||0)*2+(lv('farm')+lv('plant'))*4+lv('trees')+roads*4+Object.keys(INFRA).reduce((a,k)=>a+lv(k)*INFRA[k][3],0);
+  return Math.round((levels*3+(S.civic?.length||0)*2+(lv('farm')+lv('plant'))*4+lv('trees')+roads*4+Object.keys(INFRA).reduce((a,k)=>a+lv(k)*INFRA[k][3],0))*.45);
 }
 function maintain(){
   const cost=upkeep(),paid=Math.min(cost,Math.max(0,S.fund)),before=good();S.fund-=paid;book('upkeep',paid);
@@ -159,6 +159,7 @@ function die(n){
   S.lots.forEach(L=>{if(L.tenant===n.id)L.tenant=null});
   if(S.council)S.council.list=S.council.list.filter(m=>m.id!==n.id);
   for(const k in S.req)S.req[k]=S.req[k].filter(i=>i!==n.id);
+  if(n.pet&&heir&&!heir.pet)heir.pet=n.pet;n.pet=null;
   Object.assign(n,{dead:true,away:{type:'dead',to:'',until:1e12},biz:null,money:0,debt:0,love:null,spouse:null,sick:0,path:[],q:{},att:{},eh:[],say:'',home:'h0'});
   if(S.npcs[sel]===n)sel=living()[0]?.id??0;
 }
@@ -185,7 +186,7 @@ function demography(){
     if(a>=RETIRE){
       if(n.job!=='Nghỉ hưu'){say(`🌅 ${n.name} nghỉ hưu ở tuổi ${a}.`);n.job='Nghỉ hưu';
         if(n.biz){const c=living().find(m=>m.parents.includes(n.id)&&!m.biz);if(c){c.biz=n.biz;say(`🏪 ${c.name} tiếp quản ${n.biz.name}.`)}n.biz=null}}
-      if(S.fund>=12&&n.money<60){n.money+=12;S.fund-=12;book('welfare',12)}
+      if(S.fund>=20&&n.money<90){n.money+=20;S.fund-=20;book('welfare',20)}
       continue;
     }
     n.skill=Math.min(100,n.skill+1);
@@ -204,7 +205,7 @@ function payWage(n){
   const t=JOBS[n.job][0];
   if(!n.biz&&isProd(t)){
     got=Math.min(pay,Math.max(0,S.fund));S.fund-=got;book('prodwage',got);
-    const st=stock();if(t==='farm')st.food+=.035*[1,1.1,1.3,.4][S.w||0];else st.goods+=.022;
+    const st=stock();if(t==='farm')st.food+=.05*[1,1.1,1.3,.4][S.w||0];else st.goods+=.032;
     const tx=got*S.tax/100;n.money+=got-tx;S.fund+=tx;book('tax',tx);return;
   }
   if(!n.biz&&isPublic(JOBS[n.job][0])&&n.at[0]!=='q'){
@@ -212,7 +213,7 @@ function payWage(n){
     f.money-=own;S.fund-=sub;got=own+sub;f.wage=(f.wage||0)+got;f.sub=(f.sub||0)+sub;book('wage',own);book('subsidy',sub);
   }
   const tax=got*S.tax/100;n.money+=got-tax;S.fund+=tax;book('tax',tax);
-  if(!isPublic(JOBS[n.job][0])){S.fund+=pay*.8;book('corp',pay*.8)}
+  if(!isPublic(JOBS[n.job][0])){S.fund+=pay*.3;book('corp',pay*.3)}
 }
 const stock=()=>S.stock??={food:0,goods:0};
 const MODES=['Hội đồng quyết','Xuất hết hàng dư','Giữ kho'];
@@ -292,7 +293,7 @@ function decideRequests(){
   }
 }
 function city(){
-  demography();
+  demography();petCare();
   (S.kpi??=[]).push(measure());if(S.kpi.length>90)S.kpi.shift();
   if(S.ai??true)for(const n of S.npcs){n.broke=n.money<20?(n.broke||0)+1:0;
     if(n.broke>=3&&!n.biz&&!n.away){const best=openJobs().filter(j=>!isProd(JOBS[j][0])).sort((a,b)=>JOBS[b][1]-JOBS[a][1])[rnd(3)];if(best&&JOBS[best][1]>JOBS[n.job][1]){apply(n,best)}n.broke=0}}
@@ -338,14 +339,18 @@ function newNPC(){
   [n.x,n.y]=spot(n,n.home); n.at=n.home; S.npcs.push(n);
 }
 function fresh(){S={t:360,fund:400,tax:10,hours:8,rain:false,festival:0,built:[],npcs:[],bond:{},log:[],ev:null,hist:[],zone:0,lots:[],dir:{N:0,S:0,E:0,W:0},req:{},trees:0,hosp:false,auto:true,civic:[],council:null,civicV:1};for(let i=0;i<12;i++)newNPC();say('Thành phố thức dậy.')}
+for(const j in JOBS)JOBS[j][1]=Math.round(JOBS[j][1]*1.5);
 const GROUPS=[['⚽ Hội bóng đá','square','#e4572e'],['📖 Hội đọc sách','cafe','#2e86ab'],['🍲 Hội nấu ăn','square','#8a4fbd']];
 const lotXY=i=>[20+i%6*140,435+(i/6|0)*135];
 const owner=i=>S.npcs[S.lots[i].own];
-function place(k){if(k[0]==='a'||k[0]==='x'){const i=+k.slice(1);return[20+140*i,k[0]==='a'?840:975,(k[0]==='a'?'🌾 Trang trại ':'🏭 Nhà máy ')+(i+1)]}
-  if(k[0]==='e'){const i=+k.slice(1);return[20+140*i,1110,['🌳 Vườn sinh thái','🛶 Hồ dã ngoại','🥕 Vườn cộng đồng'][i%3]+' '+(i+1)]}
+function place(k){if(k[0]==='a'||k[0]==='x'){const i=+k.slice(1);return[20+140*i,k[0]==='a'?975:1110,(k[0]==='a'?'🌾 Trang trại ':'🏭 Nhà máy ')+(i+1)]}
+  if(k[0]==='e'){const i=+k.slice(1);return[20+140*i,1245,['🌳 Vườn sinh thái','🛶 Hồ dã ngoại','🥕 Vườn cộng đồng'][i%3]+' '+(i+1)]}
   if(k[0]==='v'){const i=+k.slice(1);return[20+140*shopCol(i),-240,SERVICES[S.civic[i]]+' số '+(S.civic.slice(0,i+1).filter(c=>c===S.civic[i]).length+1)]}
-  if(k[0]==='q'){const o=S.npcs[+k.slice(1)],c=o.biz?.slot??0;return[20+140*shopCol(c),-105,'🏪 '+(o.biz?o.biz.name+' của '+o.name:'đóng cửa')]}
+  if(k[0]==='q'){const o=S.npcs[+k.slice(1)];if(!o.biz)return[20,-105,'đóng cửa'];
+    const st=streetOf(o.biz),i=S.npcs.filter(m=>m.biz&&streetOf(m.biz)===st&&m.biz.slot<o.biz.slot).length;
+    return[20+140*shopCol(i),st?840:-105,'🏪 '+o.biz.name+' của '+o.name]}
   if(k[0]!=='z')return BASE[k]||EXTRA[k]||DECOR[k];const i=+k.slice(1),L=S.lots[i],o=owner(i);return[...L.p,o?(L.house?'🏡 ':'🚩 ')+o.name+(L.tenant!==null?' 🔑':'')+(L.ask?' $'+L.ask:''):'Đất trống']}
+const streetOf=b=>['Tiệm tóc','Tiệm sửa xe'].includes(b.name)?1:0;
 const ids=()=>[...S.lots.keys()];
 const shopCol=c=>c<6?c:c%2?6+(c-7)/2:-1-(c-6)/2;
 const DIRS={N:'Bắc',S:'Nam',E:'Đông',W:'Tây'};
@@ -560,6 +565,27 @@ function weather(){
   q[a]+=.12*(reward+.6*Math.max(...next)-q[a]);
   if(a===3){say('⛈️ Bão đổ vào thành phố.');S.npcs.forEach(n=>{if(Math.random()<.08)fallIll(n)})}
 }
+const greenH=(m,r)=>(((Math.floor(S.t/12)+m+r)%2)+2)%2===0;
+function redStop(x,y,qx,qy,sp){
+  const hz=Math.abs(qx-x)>Math.abs(qy-y),pos=hz?x:y,end=hz?qx:qy,dir=Math.sign(end-pos);if(!dir)return null;
+  const off=hz?(y-142)/135:(x-142)/280;if(Math.abs(off-Math.round(off))>.02)return null;
+  const gap=hz?280:135,k=dir>0?Math.ceil((pos+22-142)/gap-1e-6):Math.floor((pos-22-142)/gap+1e-6),stop=142+gap*k-dir*22,diff=(stop-pos)*dir;
+  if(diff>=Math.min(sp,Math.abs(end-pos)))return null;
+  const go_=hz?greenH(k,Math.round(off)):!greenH(Math.round(off),k);
+  return go_?null:hz?[stop,y]:[x,stop];
+}
+const PETS={dog:'🐕 Chó',cat:'🐈 Mèo',rabbit:'🐇 Thỏ',duck:'🦆 Vịt'};
+function adopt(n){
+  if(n.pet||n.dead||n.away||n.money<40)return false;
+  n.money-=40;n.pet={type:pick(Object.keys(PETS)),name:pick(['Mực','Vàng','Bông','Miu','Đốm','Nâu','Bơ','Sữa','Mít','Xoài'])};
+  feel(n,0,25);feel(n,4,-25);say(`🐾 ${n.name} nhận nuôi ${PETS[n.pet.type].slice(3).toLowerCase()} ${n.pet.name}.`);return true;
+}
+function petCare(){
+  for(const n of living()){
+    if(n.pet){if(n.money>=1){n.money-=1;book('pet',1)}n.fun=clamp(n.fun+6);feel(n,4,-12);feel(n,5,6)}
+    else if(n.money>120&&Math.random()<(n.social<50?.06:.02))adopt(n);
+  }
+}
 function tick(){
   S.t++;
   const m=S.t%1440;
@@ -576,7 +602,9 @@ function tick(){
     n.energy=clamp(n.energy-.04);n.fun=clamp(n.fun-.025);n.social=clamp(n.social-.025);n.money=Math.max(0,n.money-.015);
     if(n.path.length){
       const[tx,ty]=n.path[0],d=Math.hypot(tx-n.x,ty-n.y);
-      const sp=speedOf();if(d<=sp){n.x=tx;n.y=ty;n.path.shift();if(!n.path.length)n.at=n.target}
+      const sp=speedOf(),hold=redStop(n.x,n.y,tx,ty,sp);
+      if(hold){[n.x,n.y]=hold;n.wait=true;continue}n.wait=false;
+      if(d<=sp){n.x=tx;n.y=ty;n.path.shift();if(!n.path.length)n.at=n.target}
       else{n.x+=(tx-n.x)/d*sp;n.y+=(ty-n.y)/d*sp}
       continue;
     }
@@ -595,11 +623,12 @@ function talk(a,b,bad){
   const v=bond(a.id,b.id),nm=b.name,o=[],add=(c,x,y,w=1)=>{if(c)for(let i=0;i<w;i++)o.push([x,y])};
   if(bad){add(1,`${nm}, sao hôm trước cậu lỡ hẹn?`,'Mình bận thật mà, đừng trách!');add(1,'Cậu lúc nào cũng chỉ nghĩ cho mình.','Nói vậy là không công bằng!');add(a.debt>0,'Đang rầu chuyện nợ, đừng đùa nữa.','Ai đùa đâu mà cáu!')}
   else{
+    add(a.pet,`${a.pet?.name} nhà mình nghịch lắm.`,b.pet?`${b.pet.name} nhà mình cũng vậy!`:'Đáng yêu quá, mình cũng muốn nuôi.',2);
     add(a.sick,'Mình đang ốm, mệt quá...',v>=40?'Để mình đưa đi trạm xá nhé.':'Cậu nên đi khám sớm đi.',5);
     add(b.sick,`${nm} trông xanh xao thế?`,'Ừ, mình bị ốm mấy hôm nay.',5);
     add(a.money<20,'Tháng này mình kẹt tiền quá.',v>=40?'Cần gì cứ bảo mình.':'Thử tìm việc khác xem sao.',3);
     add(a.biz,`Ghé ${a.biz?.name} của mình nhé!`,'Nhất định, nhớ giảm giá đấy.',2);
-    add(b.biz,`Tiệm ${b.biz?.name} dạo này sao rồi?`,b.biz?.total>0?'Khách đông, cũng có lãi.':'Ế lắm, đang lo đây.',2);
+    add(b.biz,`${b.biz?.name} dạo này sao rồi?`,b.biz?.total>0?'Khách đông, cũng có lãi.':'Ế lắm, đang lo đây.',2);
     add(a.e[0]>55,'Hôm nay mình vui lắm!','Có chuyện gì tốt kể nghe với!',2);
     add(a.e[1]>40||a.e[4]>40,'Dạo này mình thấy hơi buồn.',v>=40?'Mình ở đây, cứ kể đi.':'Cố lên, rồi sẽ ổn.',3);
     add(S.w===2,'Mưa suốt, ướt hết cả người.','Nhớ mang dù nhé.',2);add(S.w===3,'Bão to quá, đáng sợ thật.','Về sớm cho an toàn.',4);
@@ -674,6 +703,7 @@ btn('acts','💊 Đi khám',()=>{const n=me();if(!n.sick)say(`${n.name} đang kh
 btn('acts','💲 Rao bán nhà/đất',()=>{if(!sell(me()))say(`${me().name} không có gì để bán.`)});
 btn('acts','🏪 Mở kinh doanh',()=>{if(!openBiz(me()))say(`${me().name} chưa mở được (cần đủ vốn hoặc đã có cửa hàng).`)});
 btn('acts','🚫 Nghỉ chơi bạn thân nhất',()=>{const n=me(),f=friends(n)[0];if(f)change(n,f,-bond(n.id,f.id)-40);else say(`${n.name} chưa có bạn.`)});
+btn('acts','🐾 Nhận nuôi thú ($40)',()=>{if(!adopt(me()))say(`${me().name} đã có thú cưng hoặc chưa đủ $40.`)});
 btn('acts','Đổi hội nhóm',()=>{me().grp=(me().grp+1)%3});
 btn('acts','Đổi nghề',()=>{const n=me(),all=Object.keys(JOBS).filter(j=>j!=='Nghỉ hưu'&&quota(j)>0);if(n.job==='Nghỉ hưu')say(`${n.name} đã nghỉ hưu.`);else apply(n,all[(all.indexOf(n.job)+1)%all.length])});
 btn('acts','Cho về nhà ngủ',()=>go(me(),me().home,true));
@@ -814,13 +844,13 @@ function family(){
   const n=me(),nm=i=>S.npcs[i].name+(S.npcs[i].dead?' (đã mất)':''),l=living();
   const kids=[...S.kids.filter(k=>k.p.includes(n.id)).map(k=>`${k.name} (${age(k)})`),...l.filter(m=>m.parents.includes(n.id)).map(m=>`${m.name} (${age(m)})`)];
   const bar=(t,v,max,c)=>`<div>${t}: <b>${v}</b><div style="height:6px;border-radius:3px;background:#8884"><div style="height:6px;border-radius:3px;background:${c};width:${Math.min(100,v/(max||1)*100)}%"></div></div></div>`;
-  $('fam').innerHTML=`<h2>${n.name}: ${age(n)} tuổi</h2>${bar('❤️ Sức khỏe',n.hp|0,100,'#e4572e')}${bar('🛠️ Tay nghề',n.skill|0,100,'#2e86ab')}Bạn đời: ${n.spouse!==null?nm(n.spouse):'chưa có'}<br>Con: ${kids.join(', ')||'chưa có'}<br>Cha mẹ: ${n.parents.map(nm).join(', ')||'không rõ'}
+  $('fam').innerHTML=`<h2>${n.name}: ${age(n)} tuổi</h2>${bar('❤️ Sức khỏe',n.hp|0,100,'#e4572e')}${bar('🛠️ Tay nghề',n.skill|0,100,'#2e86ab')}Bạn đời: ${n.spouse!==null?nm(n.spouse):'chưa có'}<br>Con: ${kids.join(', ')||'chưa có'}<br>Cha mẹ: ${n.parents.map(nm).join(', ')||'không rõ'}<br>Thú cưng: ${n.pet?PETS[n.pet.type]+' '+n.pet.name:'chưa có'} (toàn phố: ${l.filter(m=>m.pet).length})
   <h2 style="margin-top:8px">Dân số theo tuổi</h2>${[['Trẻ em',S.kids.length],['18–34',l.filter(m=>age(m)<35).length],['35–61',l.filter(m=>age(m)>=35&&age(m)<RETIRE).length],['Từ 62',l.filter(m=>age(m)>=RETIRE).length]].map(([t,v])=>bar(t,v,l.length,'#3fae7a')).join('')}<small>Đã sinh ${S.stat.born}, đã mất ${S.stat.died}. ${YEAR} ngày = 1 tuổi.</small>
   <h2 style="margin-top:8px">Chỉ tiêu nghề (đang làm / tối đa)</h2>${Object.keys(JOBS).filter(j=>j!=='Nghỉ hưu'&&quota(j)>0).map(j=>`<div>${j}: ${holders(j).length}${quota(j)<999?' / '+quota(j):''} · lương ${JOBS[j][1]}</div>`).join('')}`;
 }
 function infra(){
   const l=S.led?.last||{},c=S.cond??100;
-  $('infra').innerHTML=`<h2>Hạ tầng, môi trường và bảo trì</h2>`+Object.keys(INFRA).map(k=>`<div>${INFRA[k][0]}: <b>${lv(k)}/${INFRA[k][2]}</b> · giá tiếp theo $${PROJECTS[k][1]} · bảo trì $${INFRA[k][3]}/ngày mỗi cái</div>`).join('')
+  $('infra').innerHTML=`<h2>Hạ tầng, môi trường và bảo trì</h2>`+Object.keys(INFRA).map(k=>`<div>${INFRA[k][0]}: <b>${lv(k)}/${INFRA[k][2]}</b> · giá tiếp theo $${PROJECTS[k][1]} · bảo trì khoảng $${Math.round(INFRA[k][3]*.45)}/ngày mỗi cái</div>`).join('')
   +`<p>🔧 Phí bảo trì dự tính <b>$${upkeep()}</b>/ngày, hôm qua trả $${(l.upkeep||0)|0}.<br>Tình trạng công trình: <b style="color:${c<50?'#e4572e':'#3fae7a'}">${c|0}%</b><br>🌡️ ${temperature()}°C · chỉ số xanh ${green()} (giảm bão, giữ ẩm, hạ nhiệt)</p>`;
 }
 function panel(){
@@ -841,7 +871,7 @@ function panel(){
   $('info').innerHTML=`<h2>${isF(n)?'👩':'👨'} ${n.name} · ${n.job}</h2>${GROUPS[n.grp][0]} · tính ${n.trait}<br>Đang cảm thấy <b style="color:${EMO[main][1]}">${EMO[main][0].toLowerCase()}</b>, ${doing} ${place(n.plan||n.home)[2]}<br>💰 $${n.money|0} · nợ $${Math.ceil(n.debt)} · 🏠 ${owned(n).length} bất động sản${n.biz?' · 🏪 '+n.biz.name:''}${n.sick?' · 🤒':''}${n.away?' · ✈️ '+n.away.to:''}`+viz(n);
   $('log').innerHTML=S.log.map(l=>`<div>${l}</div>`).join('');
 }
-const T=window.THREE;let R,scene,cam,sun,amb,town,rain,clouds,sig='',yaw=0,pitch=.85,dist=900,tx=30,tz=-110,focus=false,near=180;
+const T=window.THREE;let R,scene,cam,sun,amb,town,rain,clouds,sig='',yaw=0,pitch=.85,dist=900,tx=30,tz=-110,focus=false,near=110;
 const people=[],kidFigs={},tex={};
 const mat=c=>new T.MeshLambertMaterial({color:c});
 function mesh(g,c,x,y,z,parent){const m=new T.Mesh(g,mat(c));m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;parent.add(m);return m}
@@ -875,7 +905,13 @@ function init3D(){
 const builds={};
 function windows(g,w,y0,z,rows,cols,c=0x9fd4f0){for(let r=0;r<rows;r++)for(let i=0;i<cols;i++)box(w/cols*.55,8,1,c,-w/2+(i+.5)*w/cols,y0+r*15,z,g)}
 function gable(g,w,y,z,c,x=0){const m=mesh(new T.ConeGeometry(w*.72,22,4),c,x,y+11,z,g);m.rotation.y=Math.PI/4;m.scale.z=.7}
-function tree(g,x,z){box(4,14,4,0x7a5230,x,7,z,g);mesh(new T.ConeGeometry(12,26,8),0x2f7d4a,x,27,z,g)}
+function tree(g,x,z){
+  const t=Math.abs(Math.round(x*7+z*3))%3,k=1+Math.abs(Math.round(x+z))%4*.14;
+  box(4*k,22*k,4*k,0x7a5230,x,11*k,z,g);
+  if(t===0){mesh(new T.ConeGeometry(14*k,28*k,8),0x2f7d4a,x,30*k,z,g);mesh(new T.ConeGeometry(10*k,22*k,8),0x3b9159,x,42*k,z,g)}
+  else if(t===1){mesh(new T.SphereGeometry(14*k,8,7),0x4f9a3f,x,31*k,z,g);mesh(new T.SphereGeometry(9*k,8,6),0x66b04c,x+6*k,40*k,z+3,g)}
+  else for(let i=0;i<5;i++){const a=i*1.257,leaf=box(20*k,1.5,6*k,0x3fa35a,x+Math.cos(a)*8*k,23*k,z+Math.sin(a)*8*k,g);leaf.rotation.y=-a;leaf.rotation.z=-.3}
+}
 function block(g,w,h,d,c,x=0){box(w,h,d,c,x,h/2,-18,g);box(11,17,2,0x5a3b28,x,8.5,-18+d/2,g)}
 const cyl=(r,h,c,x,y,z,g,n=12)=>mesh(new T.CylinderGeometry(r,r,h,n),c,x,y,z,g);
 const SHAPES={
@@ -914,9 +950,11 @@ function building(k){
   else if(!lot){SHAPES[kind(k)](g);if(k==='_hall'&&S.council)S.council.list.forEach((m,i)=>{box(1.5,18,1.5,0x555555,-36+i*12,9,34,g);box(8,6,1,[0xda251d,0x2e86ab,0x3fae7a,0xf2b705][i%4],-32+i*12,16,34,g)});if(k==='clinic'&&S.hosp){block(g,30,70,36,0xffffff,44);box(6,18,2,0xd7263d,44,58,2,g);box(18,6,2,0xd7263d,44,58,2,g)}}
   else if(lot.house){const o=owner(+k.slice(1)),c=[0x8ecae6,0xffc8a2,0xcdb4db,0xfff3b0,0xb7e4c7][o.id%5];block(g,56,34,38,c);windows(g,52,22,1.5,1,3);gable(g,58,34,-18,[0x41657a,0xb5523b,0x6a4c93][o.id%3])}
   else box(2,18,2,0x7a5230,0,9,0,g);
-  const lv=S.fac?.[k]?.lv||1;g.scale.y=1+(lv-1)*.18;
+  const lv=S.fac?.[k]?.lv||1;g.scale.y=1.35*(1+(lv-1)*.18);
   sprite(p[2]+(lv>1?' '+'★'.repeat(lv):''),lot&&!lot.house?26:k==='office'?136:100,g);
+  const fixY=()=>g.children.forEach(c=>{if(c.isSprite)c.scale.y=18/g.scale.y});
   g.who=[0,1,2].map(i=>sprite(' ',lot&&!lot.house?44:(k==='office'?154:118)+i*17,g));
+  fixY();
 }
 function shopShape(g,o){
   const t=SHOPS.indexOf(o.biz.name),c=[0xf4a261,0xe76fa0,0x2a9d8f,0x577590,0xb392ac][t];
@@ -937,36 +975,126 @@ function scenery(g,x0,x1,y0,y1,av){
   for(let i=0;i<90;i++){const x=x0-60+(i*137)%(x1-x0+120),y=i%2?y0-45-(i*29)%40:y1+35+(i*31)%60;if(i%3)tree(g,x-400,y-350);else mesh(new T.SphereGeometry(7,8,6),[0x4f9a55,0xe98ab0,0xf2d14e][i%9/3],x-400,4,y-350,g)}
   for(let i=0;i<10;i++){const x=x0-150+i*(x1-x0+300)/9;mesh(new T.ConeGeometry(130+i%3*40,70+i%4*20,7),i%2?0x6f9c78:0x5f8a70,x-400,25,y0-800-(i%3)*80,g)}
 }
+let fauna,spinners=[],critters=[];const pets=[];
+function animal(type,parent){
+  const g=new T.Group();parent.add(g);
+  const C={dog:0xb5793c,cat:0x8d8d93,rabbit:0xf4f1ec,duck:0xffd94a,swan:0xffffff,cow:0xf2f2f2,deer:0xa4652f}[type];
+  const bird=type==='duck'||type==='swan';
+  const body=mesh(new T.SphereGeometry(4,10,8),C,0,bird?3:5,0,g);body.scale.set(.85,.8,1.45);
+  mesh(new T.SphereGeometry(2.6,8,8),C,0,bird?7.5:9,6,g);
+  if(bird){box(2,1,3,0xf77f00,0,7,9,g);if(type==='swan')box(1.4,6,1.4,C,0,6,5,g)}
+  else{for(const x of[-2.2,2.2])for(const z of[-3.5,3.5])box(1.4,5,1.4,type==='cow'?0x333333:C,x,2.2,z,g);
+    const ear=type==='rabbit'?6:type==='deer'?5:2.4;for(const x of[-1.5,1.5])box(1,ear,1,type==='deer'?0xe8dcc4:C,x,11+ear/2,5.5,g);
+    for(const x of[-1,1])box(.6,.6,.6,0x111111,x,9.6,8.4,g);
+    const tail=box(1,type==='cat'?8:3.5,1,C,0,type==='cat'?9:7,-6.5,g);tail.rotation.x=-.5;
+    if(type==='cow')for(const z of[-2,3])box(7,3,3,0x333333,0,6.6,z,g)}
+  return g;
+}
+function wildlife(){
+  const add=(type,n,x,z,r,y=0,k=1)=>{for(let i=0;i<n;i++){const a=animal(type,fauna);a.scale.setScalar(k);critters.push({a,x,z,r:r*(.5+i%3*.25),y,ph:i*2.1+x,v:.00035+i%3*.0001})}};
+  const at=k=>{const p=place(k);return[p[0]+52-400,p[1]+45-350]};
+  add('duck',4,...at('_pond'),24,1);
+  for(let i=0;i<lv('farm');i++)add('cow',2,...at('a'+i),34,0,1.5);
+  for(let i=0;i<lv('eco');i++)add('rabbit',2,...at('e'+i),30);
+  for(let i=0;i<lv('forest');i++)add('deer',2,-240+i*170,-350-430,60,0,1.6);
+}
+function animate(){
+  const t=performance.now();
+  if(lights)[0,1].forEach(p=>{const h=greenH(p,0);lights[p][0].color.setHex(h?0x22c55e:0xef4444);lights[p][1].color.setHex(h?0xef4444:0x22c55e)});
+  spinners.forEach(r=>r.rotation.z=t*(S.w===3?.004:S.w===2?.0018:.0008));
+  for(const c of critters){const a=c.ph+t*c.v*(S.speed===0?0:1);c.a.position.set(c.x+Math.cos(a)*c.r,c.y,c.z+Math.sin(a)*c.r*.6);c.a.rotation.y=Math.atan2(-Math.sin(a),Math.cos(a)*.6)}
+  S.npcs.forEach((n,i)=>{
+    const p=n.pet,o=people[i];let q=pets[i];
+    if(!p||n.dead||n.away||!o){if(q)q.visible=false;return}
+    if(!q||q.type!==p.type){if(q)scene.remove(q);q=pets[i]=animal(p.type,scene);q.type=p.type}
+    q.visible=true;
+    if(o.visible){const walk=n.path.length&&!n.wait;q.position.set(o.position.x+11,walk?Math.abs(Math.sin(t/90+i))*2:0,o.position.z+7);q.rotation.y=o.rotation.y}
+    else{const h=place(n.home),a=t/1800+i;q.position.set(h[0]+52-400+Math.sin(a)*24,0,h[1]+93-350+Math.cos(a*1.7)*4);q.rotation.y=Math.cos(a)>0?Math.PI/2:-Math.PI/2}
+  });
+}
 function landscape(g){
   const spots=[];for(const d of['E','W','N','S'])for(let k=0;k<(S.dir?.[d]||0);k++){
     if(d==='E')spots.push([860+k*420,300],[1000+k*420,300]);if(d==='W')spots.push([-400-k*420,300],[-260-k*420,300]);
     if(d==='N')spots.push([580,-375-k*270],[720,-510-k*270]);if(d==='S')spots.push([860,435+k*135]);}
   spots.forEach(([px,py],i)=>{const q=new T.Group();q.position.set(px+52-400,0,py+45-350);g.add(q);const t=i%4;
     if(t===0){cyl(40,3,0x4fa8d8,0,1,0,q,24);tree(q,-40,-30);tree(q,42,28)}
-    else if(t===1){cyl(3,56,0xf4f1e8,0,28,0,q);for(let j=0;j<4;j++){const b=box(5,34,1,0xe4572e,0,56,4,q);b.rotation.z=j*Math.PI/2+.4;b.position.set(-Math.sin(b.rotation.z)*17,56+Math.cos(b.rotation.z)*17,4)}}
+    else if(t===1){
+      mesh(new T.CylinderGeometry(15,26,72,10),0xe8dcc4,0,36,0,q);mesh(new T.CylinderGeometry(28,30,6,10),0x8d8478,0,3,0,q);
+      mesh(new T.ConeGeometry(19,22,10),0x7a3b2e,0,83,0,q);box(11,20,3,0x5a3b28,0,10,24,q);for(const y of[34,54])box(7,9,3,0x9fd4f0,0,y,y<40?21:18,q);
+      box(6,6,14,0x5a3b28,0,72,19,q);
+      const rotor=new T.Group();rotor.position.set(q.position.x,72,q.position.z+27);fauna.add(rotor);spinners.push(rotor);
+      for(let j=0;j<4;j++){const arm=new T.Group();arm.rotation.z=j*Math.PI/2;rotor.add(arm);box(2.4,52,2,0x6f4a2d,0,28,0,arm);box(13,38,.6,0xf3ead7,7.5,33,-.8,arm);
+        for(let k=0;k<6;k++)box(15,1.2,1.4,0x8a5a3b,7,15+k*7.4,0,arm);box(1.2,39,1.4,0x8a5a3b,14,33,0,arm)}
+      cyl(4,6,0x333333,0,0,2,rotor).rotation.x=Math.PI/2}
     else if(t===2)for(let j=0;j<30;j++)mesh(new T.SphereGeometry(4,6,5),[0xe98ab0,0xf2d14e,0x9b6bd6][j%3],(j%6)*18-45,4,Math.floor(j/6)*16-32,q);
     else{mesh(new T.SphereGeometry(42,14,8,0,2*Math.PI,0,Math.PI/2),0x6fae5e,0,0,0,q).scale.y=.45;tree(q,0,0)}
   });
 }
+function loop(av,rows,i,tram){
+  const A=av.length-1,R=rows.length-1,pts=[];if(A<1||R<1)return null;
+  if(tram){const l=Math.min(i,A-1),r=Math.max(l+1,A-i),mid=rows[R>>1],c=av[(l+r)>>1];
+    pts.push([av[l],rows[0]],[c,rows[0]],[c,mid],[av[r],mid],[av[r],rows[R]],[av[l],rows[R]]);}
+  else{const picked=[];for(let r=i%2;r<=R;r+=2)picked.push(rows[r]);if(picked.length<2)picked.push(rows[R]);
+    const L=av[A>1&&i%2?1:0];picked.forEach((y,j)=>{const xs=j%2?[av[A],L+(A>1?280:0)]:[L+(A>1?280:0),av[A]];pts.push([xs[0],y],[xs[1],y])});
+    const last=pts[pts.length-1];pts.push([L,last[1]],[L,picked[0]]);}
+  let len=0;const seg=pts.map((p,j)=>{const q=pts[(j+1)%pts.length],d=Math.abs(q[0]-p[0])+Math.abs(q[1]-p[1]),o={p,q,d,at:len};len+=d;return o}).filter(o=>o.d);
+  return{seg,len};
+}
 function transit(g,x0,x1,y0,y1,av){
   const rows=[];for(let y=142+135*Math.ceil((y0-30)/135);y<=y1;y+=135)rows.push(y);
-  for(let i=0;i<lv('tram')&&i<av.length;i++){const v=av[(i+1)%av.length];for(const d of[-6,6])box(2,1,y1-y0,0xcfd6da,v+d-400,2.2,(y0+y1)/2-350,g)}
-  for(let i=0;i<lv('bus')&&i<rows.length;i++)for(let x=x0+120;x<x1;x+=420){box(34,3,12,0x2e86ab,x-400,24,rows[i]+19-350,g);for(const d of[-14,14])box(2,24,2,0x444444,x+d-400,12,rows[i]+19-350,g)}
+  const lines=[];
+  for(const[type,num]of[['bus',lv('bus')],['tram',lv('tram')]])for(let i=0;i<num;i++){const l=loop(av,rows,i,type==='tram');if(l)lines.push({type,i,...l})}
+  for(const l of lines)for(const{p,q}of l.seg){
+    const hz=p[1]===q[1],mx=(p[0]+q[0])/2-400,mz=(p[1]+q[1])/2-350,d=Math.abs(q[0]-p[0])+Math.abs(q[1]-p[1]);
+    if(l.type==='tram')for(const o of[-5,5])box(hz?d:1.5,1,hz?1.5:d,0xd5dce0,mx+(hz?0:o),2.6,mz+(hz?o:0),g);
+    const sx=p[0]-400+22,sz=p[1]-350+22;box(2,26,2,0x444444,sx,13,sz,g);box(10,9,2,l.type==='bus'?0x2e86ab:0xd7263d,sx,28,sz,g);
+  }
   const n=lv('forest')*28;for(let i=0;i<n;i++)tree(g,x0-70+(i*83)%(x1-x0+140)-400,y0-90-(i*47)%280-350);
-  route={x0,x1,y0,y1,av,rows};
+  route={lines};
+  lights??=[0,1].map(()=>[new T.MeshBasicMaterial(),new T.MeshBasicMaterial()]);
+  for(const y of rows)for(const v of av){
+    const p=(((Math.round((v-142)/280)+Math.round((y-142)/135))%2)+2)%2;
+    for(const[dx,dz,axis]of[[-18,17,0],[18,-17,0],[-17,-18,1],[17,18,1]]){
+      const x=v-400+dx,z=y-350+dz;box(1.6,24,1.6,0x333333,x,12,z,g);box(5,8,5,0x222222,x,27,z,g);
+      const m=new T.Mesh(new T.SphereGeometry(2.6,8,8),lights[p][axis]);m.position.set(x+(axis?0:dx<0?-2.2:2.2),28,z+(axis?(dz<0?-2.2:2.2):0));g.add(m);
+    }
+    for(const d of[-22,22]){box(2,.6,12,0xffffff,v-400+d,2.4,y-350+(d<0?6:-6),g);box(12,.6,2,0xffffff,v-400+(d<0?-6:6),2.4,y-350+d,g)}
+  }
 }
+let lights;
 let route=null;const rides=[];
 function vehicles(){
   if(!route)return;
-  const want=[];for(let i=0;i<lv('bus')&&i<route.rows.length;i++)want.push(['bus',i]);for(let i=0;i<lv('tram')&&i<route.av.length;i++)want.push(['tram',i]);
-  want.forEach(([type,i],j)=>{
-    let v=rides[j];if(!v||v.type!==type){if(v)scene.remove(v);v=rides[j]=new T.Group();v.type=type;const bus=type==='bus';
-      box(bus?52:58,bus?20:24,17,bus?0xf2b705:0xd7263d,0,16,0,v);box(bus?44:50,7,18,0x9fd4f0,0,19,0,v);for(const x of[-18,18])box(9,9,19,0x222222,x,5,0,v);scene.add(v)}
-    const{x0,x1,y0,y1,av,rows}=route,len=type==='bus'?x1-x0:y1-y0,raw=(S.t*(type==='bus'?5:7)+i*337)%(2*len),q=raw<len?raw:2*len-raw;
-    if(type==='bus'){v.position.set(x0+q-400,0,rows[i]-6-350);v.rotation.y=0}else{v.position.set(av[(i+1)%av.length]-400,0,y0+q-350);v.rotation.y=Math.PI/2}
-    v.visible=true;
+  route.lines.forEach((l,j)=>{
+    let v=rides[j];if(!v||v.type!==l.type){if(v)scene.remove(v);v=rides[j]=new T.Group();v.type=l.type;const bus=l.type==='bus',c=bus?0xf2b705:0xd7263d;
+      for(const x of bus?[0]:[-34,34]){const len=bus?64:62;box(len,26,19,c,x,20,0,v);box(len-8,10,20,0x9fd4f0,x,25,0,v);box(len,3,20,0xffffff,x,34,0,v);for(const w of[-len/3,len/3])box(11,11,21,0x222222,x+w,7,0,v)}scene.add(v)}
+    const at=d=>l.seg.find(q=>d>=q.at&&d<q.at+q.d)||l.seg[0],xy=(o,d)=>{const f=(d-o.at)/o.d;return[o.p[0]+(o.q[0]-o.p[0])*f,o.p[1]+(o.q[1]-o.p[1])*f]};
+    if(v.d===undefined||v.d>=l.len){v.d=(l.i*l.len/3+j*97)%l.len;v.last=S.t}
+    const sp=l.type==='bus'?8:10;let dt=Math.max(0,Math.min(60,S.t-v.last));v.last=S.t;
+    while(dt--){const o=at(v.d),[x,y]=xy(o,v.d),w=redStop(x,y,o.q[0],o.q[1],sp);v.d=w?o.at+Math.abs(w[0]-o.p[0])+Math.abs(w[1]-o.p[1]):(v.d+sp)%l.len}
+    const o=at(v.d),f=(v.d-o.at)/o.d;
+    const dx=Math.sign(o.q[0]-o.p[0]),dy=Math.sign(o.q[1]-o.p[1]);
+    v.position.set(o.p[0]+(o.q[0]-o.p[0])*f-400-dy*6,0,o.p[1]+(o.q[1]-o.p[1])*f-350+dx*6);v.rotation.y=Math.atan2(-dy,dx);v.visible=true;
   });
-  rides.slice(want.length).forEach(v=>v.visible=false);
+  rides.slice(route.lines.length).forEach(v=>v.visible=false);
+}
+function scenic(g,x0,x1,y0,y1){
+  const w=x1-x0,h=y1-y0,rx=x0-190;
+  box(70,2,h+360,0x4fa8d8,rx-400,0,(y0+y1)/2-350,g);for(const o of[-42,42])box(14,3,h+360,0xe6d8ad,rx+o-400,0,(y0+y1)/2-350,g);
+  for(let y=y0+60;y<y1;y+=405){box(110,6,30,0x9a6b43,rx-400,5,y-350,g);for(const o of[-14,14])box(110,8,3,0x6f4a2d,rx-400,12,y+o-350,g)}
+  for(let i=0;i<70;i++){const x=i%2?rx-70-(i*23)%90:x1+60+(i*37)%180,y=y0+(i*97)%h;tree(g,x-400,y-350)}
+  for(let i=0;i<60;i++){const x=x0+(i*173)%w,y=i%2?y1+110+(i*19)%90:y0-55-(i*13)%25;mesh(new T.SphereGeometry(5,6,5),[0xff7aa2,0xffd166,0xc77dff,0xffffff][i%4],x-400,3,y-350,g)}
+  for(let x=x0+80;x<x1;x+=280){box(26,3,9,0x8a5a3b,x-400,8,y1+40-350,g);box(26,10,2,0x8a5a3b,x-400,14,y1+45-350,g)}
+  for(const[y,t]of[[-105,'🍜 Phố Ẩm Thực'],[840,'✂️ Phố Dịch Vụ']]){const sp=new T.Sprite(label(t));sp.scale.set(170,32,1);sp.position.set(-60-400,75,y+60-350);g.add(sp)}
+}
+function merge(root){
+  root.updateMatrixWorld(true);const groups={},old=[];
+  root.traverse(m=>{if(!m.isMesh||m.material===lampMat||!m.material.isMeshLambertMaterial)return;const c=m.material.color.getHex(),q=groups[c]??={p:[],n:[]};
+    const geo=m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone();geo.applyMatrix4(m.matrixWorld);q.p.push(geo.attributes.position.array);q.n.push(geo.attributes.normal.array);geo.dispose();old.push(m)});
+  old.forEach(m=>{m.geometry.dispose();m.material.dispose();m.parent.remove(m)});
+  const join=a=>{const out=new Float32Array(a.reduce((t,x)=>t+x.length,0));let i=0;for(const x of a){out.set(x,i);i+=x.length}return out};
+  for(const c in groups){const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(join(groups[c].p),3));geo.setAttribute('normal',new T.BufferAttribute(join(groups[c].n),3));
+    const m=new T.Mesh(geo,mat(+c));m.castShadow=m.receiveShadow=true;root.add(m)}
 }
 function streets(keys){
   const ps=keys.map(place),xs=ps.map(p=>p[0]),ys=ps.map(p=>p[1]),x0=Math.min(...xs)-20,x1=Math.max(...xs)+140,y0=Math.min(...ys),y1=Math.max(...ys)+112;
@@ -978,7 +1106,9 @@ function streets(keys){
     for(const v of av)for(const d of[-24,24])for(let z=-9;z<=9;z+=6)box(9,1,3,0xffffff,v+d-400,2,y-350+z,g);
   }
   for(const v of av){box(26,2,y1-y0,0x4d5a60,v-400,.3,(y0+y1)/2-350,g);for(let y=y0+15;y<y1;y+=45)box(2,1,18,0xf2b705,v-400,2,y-350,g)}
-  scenery(g,x0,x1,y0,y1,av);landscape(g);transit(g,x0,x1,y0,y1,av);
+  scenery(g,x0,x1,y0,y1,av);if(!fauna){fauna=new T.Group();scene.add(fauna)}
+  fauna.children.slice().forEach(o=>{o.traverse(m=>{if(m.isMesh){m.geometry.dispose();m.material.dispose()}});fauna.remove(o)});spinners=[];critters=[];
+  wildlife();landscape(g);transit(g,x0,x1,y0,y1,av);scenic(g,x0,x1,y0,y1);
   for(let i=0;i<S.trees*8;i++){const v=av[i%av.length],y=y0+40+Math.floor(i/av.length)*67%(y1-y0-60);tree(g,v-400+(i%2?19:-19),y-350)}
 }
 const FEMALE=['Chi','Hà','Lan','Ngọc','Quỳnh','Trang','Vy','Mai','Thảo','Yến'];
@@ -1006,7 +1136,7 @@ function faceMat(m,f){
   return faces[key]=new T.MeshBasicMaterial({map:new T.CanvasTexture(cv),transparent:true});
 }
 function person(n){
-  const g=new T.Group(),f=isF(n),fig=g.fig=new T.Group();g.add(fig);scene.add(g);fig.scale.setScalar(1.5);
+  const g=new T.Group(),f=isF(n),fig=g.fig=new T.Group();g.add(fig);scene.add(g);fig.scale.setScalar(.65);
   const hair=[0x2b1b14,0x4a2c17,0x111111,0x8a5424,0xb5651d][n.id%5],skin=0xf1c27d,pants=f?skin:[0x2f3e56,0x4b4b52,0x5a4632][n.id%3];
   const cy=(a,b,h,c,x,y,z,p)=>mesh(new T.CylinderGeometry(a,b,h,10),c,x,y,z,p),ball=(r,c,x,y,z,p)=>mesh(new T.SphereGeometry(r,12,10),c,x,y,z,p);
   const limb=(x,y)=>{const q=new T.Group();q.position.set(x,y,0);fig.add(q);return q};
@@ -1023,15 +1153,30 @@ function person(n){
   g.face=new T.Mesh(new T.PlaneGeometry(10,10),faceMat('normal',f));g.face.position.z=6.45;head.add(g.face);
   g.hat=cy(3.6,4.4,5,0xf2b705,0,8,0,head);
   g.apron=box(7,9,1,0xffffff,0,15,f?6:5,fig);
-  g.ring=mesh(new T.CylinderGeometry(16,16,1,24),0xf2b705,0,1,0,g);
-  g.traverse(m=>m.receiveShadow=false);g.tag=sprite(' ',64,g);g.bub=sprite(' ',92,g);g.bub.scale.set(120,38,1);return g;
+  g.ring=mesh(new T.CylinderGeometry(8,8,1,24),0xf2b705,0,1,0,g);
+  g.traverse(m=>m.receiveShadow=false);g.tag=sprite(' ',30,g);g.bub=sprite(' ',48,g);
+  const hats=g.hats={},hat=(k,geo,c,y)=>{const m=mesh(geo,c,0,y,0,head);m.visible=false;(hats[k]??=[]).push(m)};
+  hat('hard',new T.SphereGeometry(6.9,14,8,0,2*Math.PI,0,Math.PI/2),0xf2b705,2.5);
+  hat('chef',new T.CylinderGeometry(5.5,4,9,12),0xffffff,9.5);
+  hat('straw',new T.CylinderGeometry(11,11,1,18),0xd9b25f,5);hat('straw',new T.CylinderGeometry(4.5,5.5,4,12),0xd9b25f,7);
+  hat('party',new T.ConeGeometry(4,11,10),0xe4572e,11);
+  g.bike=new T.Group();g.add(g.bike);for(const z of[-7,7]){const w=mesh(new T.TorusGeometry(4.5,1,6,14),0x222222,0,5,z,g.bike);w.rotation.y=Math.PI/2}box(1.5,2,14,0x2e86ab,0,8,0,g.bike);box(8,1,1,0x222222,0,14,7,g.bike);g.bub.scale.set(120,38,1);return g;
+}
+const UNIFORM={'Bác sĩ':[0xffffff],'Đầu bếp':[0xf5f5f5,'chef'],'Công nhân':[0xf77f00,'hard'],'Thợ sản xuất':[0x3d5a80,'hard'],'Nông dân':[0x55803b,'straw'],'Làm vườn':[0x6a994e,'straw'],'Kỹ sư':[0x1d4e89],'Giáo viên':[0x7b2d43],'Tiểu thương':[0x2a9d8f],'Thủ thư':[0x6d597a],'NV rạp phim':[0x9d0208],'HLV thể hình':[0x111111]};
+function outfit(n){
+  const target=n.path.length?n.target:n.at,h=S.t/60%24;
+  if(workTime()&&target===workplace(n)&&UNIFORM[n.job])return UNIFORM[n.job];
+  if((S.festival&&h>=17)||(n.lock>S.t&&(target==='square'||kind(target)==='eco')))return[[0xff4d8d,0xffbe0b,0x8338ec,0x3a86ff,0x06d6a0][n.id%5],'party'];
+  if(kind(target)==='gym')return[0x222222];
+  return[n.ban>S.t?0x808080:GROUPS[n.grp][2]];
 }
 function pose(g,n){
-  const m=mood(n),walk=n.path.length,t=performance.now()/110+n.id,lie=m==='sleep';
+  const m=mood(n),walk=n.path.length&&!n.wait,t=performance.now()/110+n.id,lie=m==='sleep';
   g.face.material=faceMat(m,isF(n));
   g.skin.material.color.set(m==='sick'?0xc3cf8f:m==='angry'?0xf09070:0xf1c27d);
-  g.body.material.color.set(n.ban>S.t?0x808080:GROUPS[n.grp][2]);
-  g.hat.visible=n.money>=250;g.apron.visible=!!n.biz;
+  const[col,hatType]=outfit(n);g.body.material.color.set(col);
+  for(const k in g.hats)g.hats[k].forEach(h=>h.visible=k===hatType&&!lie);
+  g.hat.visible=!hatType&&n.money>=250;g.apron.visible=!!n.biz;
   const weak=m==='tired'||m==='sick'||m==='sad';
   g.fig.rotation.x=lie?-Math.PI/2:weak?.18:0;g.fig.position.y=lie?5:walk?Math.abs(Math.sin(t))*2:0;
   g.head.rotation.x=weak?.25:0;
@@ -1045,16 +1190,20 @@ function draw(){
   if(!R)init3D();
   const cv=$('map'),w=cv.clientWidth,hh=cv.clientHeight;
   if(w&&hh&&(cv._w!==w||cv._h!==hh)){cv._w=w;cv._h=hh;R.setSize(w,hh,false);cam.aspect=w/hh;cam.updateProjectionMatrix()}
-  const keys=[...Object.keys(DECOR),...Object.keys(BASE),...S.built,...ids().map(i=>'z'+i),...S.civic.map((_,i)=>'v'+i),...branches('farm'),...branches('plant'),...sites('e',S.eco),...S.npcs.filter(n=>n.biz).map(n=>'q'+n.id)],now=keys.map(k=>k+place(k)[2]).join()+S.trees+S.hosp+[S.bus,S.tram,S.forest,S.eco,...Object.values(S.dir||{})].join()+(S.npcs.length/10|0)+(S.council?.day)+Object.values(S.fac||{}).map(f=>f.lv).join('');
-  if(now!==sig){sig=now;town.children.slice().forEach(o=>{o.traverse(m=>m.geometry&&m.isMesh&&m.geometry.dispose());town.remove(o)});for(const k in builds)delete builds[k];streets(keys);keys.forEach(building)}
+  const keys=[...Object.keys(DECOR),...Object.keys(BASE),...S.built,...ids().map(i=>'z'+i),...S.civic.map((_,i)=>'v'+i),...branches('farm'),...branches('plant'),...sites('e',S.eco),...S.npcs.filter(n=>n.biz).map(n=>'q'+n.id)],now=keys.map(k=>k+place(k)[2]).join()+S.trees+S.hosp+[S.bus,S.tram,S.forest,S.eco,S.farm,...Object.values(S.dir||{})].join()+(S.npcs.length/10|0)+(S.council?.day)+Object.values(S.fac||{}).map(f=>f.lv).join('');
+  if(now!==sig){sig=now;town.children.slice().forEach(o=>{o.traverse(m=>m.geometry&&m.isMesh&&m.geometry.dispose());town.remove(o)});for(const k in builds)delete builds[k];streets(keys);keys.forEach(building);merge(town)}
   if(Object.keys(tex).length>700)for(const k in tex){tex[k].map.dispose();tex[k].dispose();delete tex[k]}
   const inside={};
   S.npcs.forEach((n,i)=>{
     if(n.dead){if(people[i])people[i].visible=false;return}
     const g=people[i]||(people[i]=person(n));const inn=!n.away&&!n.path.length&&n.at&&!outdoor(n.at);g.visible=!n.away&&!inn;
     if(inn)(inside[n.at]||(inside[n.at]=[])).push((n===me()?'★':'')+n.name+(n.sick?'🤒':'')+(night()&&n.at===n.home?'💤':''));
-    g.position.set(n.x-400,0,n.y-350);g.ring.visible=n===me();pose(g,n);
-    const z=Math.max(.22,Math.min(1,(focus?near:dist)/650));g.tag.scale.set(96*z,18*z,1);g.bub.scale.set(120*z,38*z,1);g.tag.position.y=60+4*z;g.bub.position.y=62+30*z;
+    let ox=0,oz=0,ride=false;
+    if(n.path.length){const[px,py]=n.path[0],hz=Math.abs(px-n.x)>Math.abs(py-n.y);ride=Math.abs(px-n.x)+Math.abs(py-n.y)>60&&n.money>120&&n.id%3===0;
+      const off=ride?7:19;if(hz)oz=(px>n.x?off:-off);else ox=(py>n.y?-off:off)}
+    else if(!outdoor(n.at))oz=0;
+    g.position.set(n.x-400+ox,0,n.y-350+oz);g.ring.visible=n===me();pose(g,n);g.bike.visible=ride;g.fig.position.y+=ride?4:0;
+    const z=Math.max(.22,Math.min(1,(focus?near:dist)/650));g.tag.scale.set(96*z,18*z,1);g.bub.scale.set(120*z,38*z,1);g.tag.position.y=28+4*z;g.bub.position.y=30+26*z;
     g.tag.material=label(n.name+(n.sick?' 🤒':'')+(n.biz?' 🏪':''));
     const b=n.say||(n.at===n.home&&night()?'💤':'');g.bub.visible=!!b;if(b)g.bub.material=bubble(b);
   });
@@ -1063,7 +1212,7 @@ function draw(){
     const par=k.p.map(i=>S.npcs[i]).find(x=>!x.away&&(x.path.length||outdoor(x.at)));
     let g=kidFigs[k.name];if(!par){if(g)g.visible=false;continue}
     if(!g){g=kidFigs[k.name]=person({id:k.id,name:k.name});g.tag.visible=g.bub.visible=g.ring.visible=g.hat.visible=g.apron.visible=false}
-    const c=seen[par.id]=(seen[par.id]||0)+1;g.visible=true;g.position.set(par.x-400+c*13,0,par.y-350+6);g.fig.scale.setScalar(.6+Math.min(18,age(k))*.035);
+    const c=seen[par.id]=(seen[par.id]||0)+1;g.visible=true;const q=people[par.id]?.position;g.position.set((q?q.x:par.x-400)+c*7,0,(q?q.z:par.y-350)+4);g.fig.scale.setScalar(.28+Math.min(18,age(k))*.02);g.bike.visible=false;
   }
   for(const name in kidFigs)if(!S.kids.some(k=>k.name===name))kidFigs[name].visible=false;
   people.slice(S.npcs.length).forEach(g=>g.visible=false);
@@ -1076,14 +1225,15 @@ function draw(){
   if(rain.visible){const a=rain.geometry.attributes.position;for(let i=0;i<a.count;i++){let y=a.getY(i)-(wx===3?12:7);if(y<0)y=400;a.setY(i,y)}a.needsUpdate=true}
   clouds.visible=wx>0;clouds.children.forEach(k=>{k.position.y=520;k.children.forEach(m=>{m.castShadow=false;m.material.transparent=true;m.material.opacity=pitch>.5?.18:.6});k.position.x+=wx===3?1.2:.25;if(k.position.x>500)k.position.x=-500;k.children.forEach(m=>m.material.color.set(wx===3?0x56606c:0xdde4ea))});
   const sn=me(),cx=focus?sn.x-400:tx,cz=focus?sn.y-350:tz,d=focus?near:dist;
-  cam.position.set(cx+Math.sin(yaw)*Math.cos(pitch)*d,Math.sin(pitch)*d,cz+Math.cos(yaw)*Math.cos(pitch)*d);cam.lookAt(cx,focus?25:0,cz);
-  vehicles();
+  cam.position.set(cx+Math.sin(yaw)*Math.cos(pitch)*d,Math.sin(pitch)*d,cz+Math.cos(yaw)*Math.cos(pitch)*d);cam.lookAt(cx,focus?14:0,cz);
+  vehicles();animate();
+  const lz=Math.max(.28,Math.min(1,(focus?near:dist)/750));for(const k in builds){const b=builds[k];for(const c of b.children)if(c.isSprite)c.scale.set(96*lz,18*lz/b.scale.y,1)}
   rain.position.set(cx,0,cz);
   sun.position.set(cx+Math.cos((h-6)/12*Math.PI)*500,Math.max(150,day*600),cz+250);sun.target.position.set(cx,0,cz);
   R.render(scene,cam);
 }
 const fingers=new Map();let moved=0,gap=0;
-const zoom=v=>focus?near=Math.max(90,Math.min(600,v*near/dist)):dist=Math.max(300,Math.min(4000,v));
+const zoom=v=>focus?near=Math.max(45,Math.min(600,v*near/dist)):dist=Math.max(300,Math.min(4000,v));
 $('focusBtn').onclick=()=>{focus=!focus;pitch=focus?.4:.85;$('focusBtn').classList.toggle('on',focus)};
 let twist=null,lastTap=0,oneRotate=window.matchMedia?.('(pointer:coarse)').matches??false;
 const two=()=>{const[a,b]=[...fingers.values()];return{d:Math.hypot(a[0]-b[0],a[1]-b[1]),a:Math.atan2(b[1]-a[1],b[0]-a[0]),x:(a[0]+b[0])/2,y:(a[1]+b[1])/2}};
@@ -1112,7 +1262,7 @@ $('map').onpointerup=e=>{
   fingers.delete(e.pointerId);twist=null;if(moved>8||!R||fingers.size)return;
   const r=e.target.getBoundingClientRect(),ray=new T.Raycaster();
   ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:1-(e.clientY-r.top)/r.height*2},cam);
-  let best=null,bd=20;S.npcs.forEach((n,i)=>{if(n.away||(!n.path.length&&!outdoor(n.at)))return;const d=ray.ray.distanceToPoint(new T.Vector3(n.x-400,28,n.y-350));if(d<bd){bd=d;best=i}});
+  let best=null,bd=20;S.npcs.forEach((n,i)=>{if(n.away||(!n.path.length&&!outdoor(n.at)))return;const d=ray.ray.distanceToPoint(new T.Vector3(n.x-400,14,n.y-350));if(d<bd){bd=d;best=i}});
   if(best!==null){sel=best;showTab(0);panel()}
   const now=performance.now();
   if(now-lastTap<320){
