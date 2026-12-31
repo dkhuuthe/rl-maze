@@ -78,7 +78,7 @@ const BASE={office:[20,30,'🏢 Công ty'],school:[160,30,'🏫 Trường'],clin
 h0:[20,300,'🏠 Biệt thự xanh'],h1:[160,300,'🏡 Nhà vườn'],h2:[300,300,'🏬 Chung cư'],h3:[440,300,'🧱 Dãy nhà gạch']};
 const EXTRA={park:[20,165,'🌳 Công viên',300],cinema:[160,165,'🎬 Rạp phim',500],gym:[300,165,'🏋️ Phòng tập',350],library:[440,165,'📚 Thư viện',300]};
 const DECOR={_hall:[580,165,'🏛️ Tòa thị chính'],_pond:[720,165,'🦆 Hồ nước'],_bus:[580,300,'🚌 Bến xe']};
-const AVENUES=[142,422,702],kind=k=>k?.[0]==='v'?S.civic[+k.slice(1)]:k?.[0]==='a'?'farm':k?.[0]==='x'?'plant':k?.[0]==='e'?'eco':SCENIC[k]?.[0]??k,outdoor=k=>['park','square','farm','eco','mount','woods','picnic'].includes(kind(k));
+const AVENUES=[142,422,702],kind=k=>k?.[0]==='v'?S.civic[+k.slice(1)]:k?.[0]==='a'?'farm':k?.[0]==='x'?'plant':k?.[0]==='e'?'eco':/^j\d$/.test(k)?'shelter':SCENIC[k]?.[0]??k,outdoor=k=>['shelter','park','square','farm','eco','mount','woods','picnic'].includes(kind(k));
 const SERVICES={clinic:'🏥 Trạm xá',school:'🏫 Trường',market:'🛒 Chợ',park:'🌳 Công viên'};
 const sites=(c,n)=>Array.from({length:n||0},(_,i)=>c+i),isProd=t=>t==='farm'||t==='plant';
 const branches=t=>isProd(t)?sites(t==='farm'?'a':'x',S[t]):[...(BASE[t]||(S.built.includes(t))?[t]:[]),...S.civic.map((c,i)=>c===t?'v'+i:null).filter(Boolean)];
@@ -114,7 +114,7 @@ function uniq(first,used){
   for(let i=0;i<60;i++){const x=first+' '+pick(mid);if(!used.includes(x))return x}
   return first+' '+pick(mid)+' '+pick(mid);
 }
-const INFRA={bus:['🚌 Tuyến xe buýt',250,4,12],tram:['🚊 Tuyến tàu điện',600,3,30],forest:['🌲 Trồng rừng',180,6,3],eco:['🏕️ Khu sinh thái',220,6,5]};
+const INFRA={bus:['🚌 Tuyến xe buýt',250,3,12],tram:['🚊 Tuyến tàu điện',600,3,30],forest:['🌲 Trồng rừng',180,6,3],eco:['🏕️ Khu sinh thái',220,6,5]};
 const lv=k=>S[k]||0;
 const green=()=>lv('trees')+lv('forest')*3+lv('eco');
 const good=()=>(S.cond??100)>=50;
@@ -129,12 +129,12 @@ function maintain(){
   S.cond=Math.max(0,Math.min(100,(S.cond??100)+(paid>=cost?5:-10*(1-paid/cost))));
   if(before&&!good())say('🔧 Công trình xuống cấp vì thiếu tiền bảo trì.');
   if(!good())living().forEach(n=>{feel(n,3,8);feel(n,5,-8)});
-  const P=living().length,want={bus:Math.ceil((P-20)/25),tram:Math.floor(P/45),forest:Math.ceil(P/20),eco:Math.ceil(P/20)};
+  const P=living().length,want={bus:Math.ceil((P-20)/40),tram:Math.floor(P/45),forest:Math.ceil(P/20),eco:Math.ceil(P/20)};
   for(const k in INFRA){const t=PROJECTS[k];if(good()&&lv(k)<Math.min(INFRA[k][2],want[k])&&!S.req[k]&&S.fund>t[1]+cost*3){support(k,S.council.list.map(m=>m.id));say(`🙋 Đề xuất: ${t[0]}.`)}}
 }
 function outing(){
   const day=today()%7;if(day<5||S.rain)return;
-  const dest=[...sites('e',S.eco),'w0','m0','r0','k0'];
+  const dest=[...sites('e',S.eco),'w0','m0','r0','k0','j0'];
   const seen=new Set(),groups=[];
   if(day===5)for(const n of living()){
     if(seen.has(n.id)||n.away||n.sick)continue;
@@ -147,6 +147,31 @@ function outing(){
 function renameAll(){
   const used=[];
   for(const x of[...S.npcs,...(S.kids||[])]){if(!x.vn){x.f??=FEMALE.includes(x.name.split(' ')[0]);x.name=makeName(x.f,used);x.vn=1}used.push(x.name)}
+}
+const CAR_COST=6;
+function busBudget(){
+  const lines=lv('bus');if(!lines)return;
+  const cost=(S.fleet??2)*lines*CAR_COST;let own=Math.min(cost,S.busFund||0);S.busFund=(S.busFund||0)-own;
+  const sub=Math.min(cost-own,Math.max(0,S.fund));S.fund-=sub;book('busCost',own+sub);
+  if(S.busFund>200){const x=S.busFund-200;S.fund+=x;S.busFund=200}
+  const money=S.busFund+Math.max(0,S.fund);
+  let want=Math.max(2,Math.min(4,Math.ceil((S.boarded||0)/(lines*25))));
+  while(want>1&&money<want*lines*CAR_COST*4)want--;
+  S.boarded=0;
+  if(want!==(S.fleet??2)){
+    S.npcs.forEach(n=>{if(n.trip?.state==='ride')go(n,n.trip.dest,false,true)});
+    S.fleet=want;S.buses=[];say(`🚌 Điều chỉnh còn ${want} xe mỗi tuyến theo lượng khách và ngân quỹ.`);
+  }
+}
+function arrive(n){
+  if(kind(n.at)!=='shelter')return;
+  if(n.money>=20){n.money-=3;S.shelterFund=(S.shelterFund||0)+3;feel(n,0,6)}
+  if(!n.pet&&(n.wantPet||Math.random()<.25))adopt(n);
+  n.wantPet=false;
+}
+function shelterCare(){
+  const cost=3*shelters(),own=Math.min(cost,S.shelterFund||0);S.shelterFund=(S.shelterFund||0)-own;S.fund-=Math.min(cost-own,Math.max(0,S.fund));
+  for(const n of living())if(!n.pet&&!n.away&&!n.sick&&n.money>=20&&Math.random()<(n.social<50?.1:.04)){n.wantPet=true;go(n,'j'+n.id%shelters(),true);n.lock=S.t+300}
 }
 function lifeInit(){
   renameAll();
@@ -299,7 +324,17 @@ function decideRequests(){
     else if(S.fund+reserve(k)>=cost){say(`🏛️ Hội đồng thông qua (${yes}/${all} phiếu thuận).`);approve(k)}
   }
 }
+function weatherHealth(){
+  const c=S.rain?'rain':temperature()>=29?'hot':temperature()<=21?'cold':'mild';
+  for(const n of living()){
+    n.prep=Math.random()<(n.money>30?.9:.55)-(n.trait==='mơ mộng'?.15:0);
+    if(c==='mild'||n.away)continue;
+    if(n.prep){if(n.money>=1&&Math.random()<.1)n.money-=1}
+    else{n.hp=Math.max(0,(n.hp??90)-4);feel(n,3,6);if(Math.random()<.07){fallIll(n);say(`${c==='rain'?'☔':c==='cold'?'🥶':'🥵'} ${n.name} không mặc đồ hợp thời tiết.`)}}
+  }
+}
 function city(){
+  weatherHealth();
   demography();petCare();housing();
   (S.kpi??=[]).push(measure());if(S.kpi.length>90)S.kpi.shift();
   if(S.ai??true)for(const n of S.npcs){n.broke=n.money<20?(n.broke||0)+1:0;
@@ -307,7 +342,7 @@ function city(){
   const day=Math.floor(S.t/1440);
   if(!S.council||day-S.council.day>=30)elect();
   if(S.auto&&day%3===0)decideRequests();
-  settle();hire();trade();maintain();
+  settle();hire();trade();maintain();busBudget();shelterCare();
   propose();
   for(const[t,c]of[['farm',150],['plant',350]])if((S[t]||0)<Math.min(6,Math.ceil(S.npcs.length/(t==='farm'?10:15)))&&S.fund>=c&&!S.req[t]){support(t,S.council.list.map(m=>m.id));say(`🙋 Đề xuất: ${PROJECTS[t][0]}.`)}
   if(living().length<capacity()&&shortage()<5&&Math.random()<.4){newNPC();say(`🧳 ${S.npcs.at(-1).name} chuyển đến sinh sống.`)}
@@ -359,13 +394,14 @@ function place(k){if(k[0]==='a'||k[0]==='x'){const i=+k.slice(1);return[20+140*i
   if(/^t\d+$/.test(k)){const i=+k.slice(1),u=S.units[i],c=i/3|0,cx=20+140*(c%6)+17.5+35*(i%3),who=u.own??u.rent;
     return[cx-52,1380+135*(c/6|0),who===null?'Trống':(u.own!==null?'🔑':'📄')+S.npcs[who].name.split(' ').pop()]}
   if(SCENIC[k])return[SCENIC[k][1],30+135*(-3-2*(S.dir?.N||0)),SCENIC[k][2]];
+  if(/^j\d$/.test(k))return[860+140*+k.slice(1),975,'🐾 Trại nhận nuôi'];
   if(k[0]==='q'){const o=S.npcs[+k.slice(1)];if(!o.biz)return[20,-105,'đóng cửa'];
     const st=streetOf(o.biz),i=S.npcs.filter(m=>m.biz&&streetOf(m.biz)===st&&m.biz.slot<o.biz.slot).length;
     return[20+140*shopCol(i),st?840:-105,'🏪 '+o.biz.name+' của '+o.name]}
   if(k[0]!=='z')return BASE[k]||EXTRA[k]||DECOR[k];const i=+k.slice(1),L=S.lots[i],o=owner(i);return[...L.p,o?(L.house?'🏡 ':'🚩 ')+o.name+(L.tenant!==null?' 🔑':'')+(L.ask?' $'+L.ask:''):'Đất trống']}
 const streetOf=b=>['Tiệm tóc','Tiệm sửa xe'].includes(b.name)?1:0;
 const SCENIC={m0:['mount',20,'⛰️ Núi leo bộ'],r0:['woods',300,'🌲 Đường mòn trong rừng'],w0:['picnic',580,'🧺 Cổng vào bìa rừng picnic'],k0:['fair',860,'🎡 Lối ra khu vui chơi ven sông']};
-const outerKeys=()=>[...(S.units||[]).map((_,i)=>'t'+i),...Object.keys(SCENIC)];
+const outerKeys=()=>[...Array.from({length:shelters()},(_,i)=>'j'+i),...(S.units||[]).map((_,i)=>'t'+i),...Object.keys(SCENIC)];
 function gridOf(ps){
   const xs=ps.map(p=>p[0]),ys=ps.map(p=>p[1]),av=[],rows=[];
   for(let v=142+280*Math.floor((Math.min(...xs)-30-142)/280);;v+=280){av.push(v);if(v>Math.max(...xs)+130)break}
@@ -396,6 +432,7 @@ function housing(){
   }
   if(S.units.length<36&&!S.units.some(u=>u.own===null&&u.rent===null)&&S.fund>=300){S.fund-=300;newUnits(6);say('🏗️ Thành phố xây thêm 6 căn nhà liền kề.')}
 }
+const shelters=()=>(S.npcs?.filter(n=>!n.dead).length||0)>40?2:1;
 const ids=()=>[...S.lots.keys()];
 const shopCol=c=>c<6?c:c%2?6+(c-7)/2:-1-(c-6)/2;
 const DIRS={N:'Bắc',S:'Nam',E:'Đông',W:'Tây'};
@@ -565,7 +602,13 @@ const onRowY=y=>Math.abs((y-142)/135-Math.round((y-142)/135))<.02,onAvX=x=>Math.
 let grid=null;
 const ROUND=[[422,277],[422,412],[702,277]];
 const isRound=(x,y)=>ROUND.some(r=>r[0]===x&&r[1]===y);
-function signalled(m,r){const x=142+280*m,y=142+135*r;return!isRound(x,y)&&(!grid||x>grid.av[0]&&x<grid.av[grid.av.length-1]&&y>grid.rows[0]&&y<grid.rows[grid.rows.length-1])}
+const priRow=r=>((r%3)+3)%3===0,priAv=m=>m%2===0;
+function mustYield(m,r,hz){
+  if(isRound(142+280*m,142+135*r)||(hz?priRow(r)||!priAv(m):priAv(m)||!priRow(r)))return false;
+  const x=142+280*m,y=142+135*r,lines=busLines();
+  return(S.buses||[]).some(b=>{if(b.dwell>0||!lines[b.line])return false;const[bx,by]=posAt(lines[b.line],b.d);return hz?Math.abs(bx-x)<2&&Math.abs(by-y)<55:Math.abs(by-y)<2&&Math.abs(bx-x)<55});
+}
+function signalled(m,r){if(!priRow(r)||!priAv(m))return false;const x=142+280*m,y=142+135*r;return!isRound(x,y)&&(!grid||x>grid.av[0]&&x<grid.av[grid.av.length-1]&&y>grid.rows[0]&&y<grid.rows[grid.rows.length-1])}
 function gate(n,k){
   const p=place(k),cx=p[0]+52,cy=p[1]+45;
   if(SCENIC[k]){
@@ -621,7 +664,7 @@ function target(n,a){
   if(a===1)return workplace(n);
   if(a===2){const q=S.npcs.filter(m=>m.biz&&m!==n);return q.length&&Math.random()<.5?'q'+pick(q).id:pick(['cafe',...branches('market')])}
   if(a===3)return(friends(n)[0]||pick(living().filter(m=>m!==n))).home;
-  return S.festival&&hour()>=17?'square':weighted(n,['square',...(S.rain||night()?[]:Object.keys(SCENIC)),...S.built.filter(k=>!(S.rain&&k==='park')),...(S.rain?[]:branches('park').filter(k=>k!=='park'))]);
+  return S.festival&&hour()>=17?'square':weighted(n,['square',...(S.rain||night()?[]:[...Object.keys(SCENIC),'j0']),...S.built.filter(k=>!(S.rain&&k==='park')),...(S.rain?[]:branches('park').filter(k=>k!=='park'))]);
 }
 function learn(n){
   const st=stateOf(n),row=n.q[st]||(n.q[st]=[night()?2:0,workTime()?2:0,0,0,0]);
@@ -654,20 +697,20 @@ function redStop(x,y,qx,qy,sp){
   const hz=Math.abs(qx-x)>Math.abs(qy-y),pos=hz?x:y,end=hz?qx:qy,dir=Math.sign(end-pos);if(!dir)return null;
   const off=hz?(y-142)/135:(x-142)/280;if(Math.abs(off-Math.round(off))>.02)return null;
   const gap=hz?280:135,k=dir>0?Math.ceil((pos+22-142)/gap-1e-6):Math.floor((pos-22-142)/gap+1e-6),stop=142+gap*k-dir*22,diff=(stop-pos)*dir;
-  if(diff>=Math.min(sp,Math.abs(end-pos))||!signalled(hz?k:Math.round(off),hz?Math.round(off):k))return null;
-  const go_=lightState(hz?k:Math.round(off),hz?Math.round(off):k,hz)===2;
-  return go_?null:hz?[stop,y]:[x,stop];
+  if(diff>=Math.min(sp,Math.abs(end-pos)))return null;
+  const m=hz?k:Math.round(off),r=hz?Math.round(off):k,wait=signalled(m,r)?lightState(m,r,hz)!==2:mustYield(m,r,hz);
+  return wait?hz?[stop,y]:[x,stop]:null;
 }
 const PETS={dog:'🐕 Chó',cat:'🐈 Mèo',rabbit:'🐇 Thỏ',duck:'🦆 Vịt'};
 function adopt(n){
-  if(n.pet||n.dead||n.away||n.money<40)return false;
-  n.money-=40;n.pet={type:pick(Object.keys(PETS)),name:pick(['Mực','Vàng','Bông','Miu','Đốm','Nâu','Bơ','Sữa','Mít','Xoài'])};
+  if(n.pet||n.dead||n.away||n.money<10)return false;
+  n.money-=10;S.shelterFund=(S.shelterFund||0)+10;n.pet={type:pick(Object.keys(PETS)),name:pick(['Mực','Vàng','Bông','Miu','Đốm','Nâu','Bơ','Sữa','Mít','Xoài'])};
   feel(n,0,25);feel(n,4,-25);say(`🐾 ${n.name} nhận nuôi ${PETS[n.pet.type].slice(3).toLowerCase()} ${n.pet.name}.`);return true;
 }
 function petCare(){
   for(const n of living()){
     if(n.pet){if(n.money>=1){n.money-=1;book('pet',1)}n.fun=clamp(n.fun+6);feel(n,4,-12);feel(n,5,6)}
-    else if(n.money>120&&Math.random()<(n.social<50?.06:.02))adopt(n);
+    
   }
 }
 const BUS_SPEED=60,FARE=2;
@@ -680,20 +723,30 @@ function busLines(){
   const ps=[...Object.keys(DECOR),...Object.keys(BASE),...S.built,...ids().map(i=>'z'+i),...(S.civic||[]).map((_,i)=>'v'+i),...branches('farm'),...branches('plant'),...sites('e',S.eco),...outerKeys(),...shops.map(n=>'q'+n.id)].map(place);
   const{av,rows}=gridOf(ps);
   lineCache=[];grid={av,rows};
-  for(let i=0;i<lv('bus');i++){const l=loop(av,rows,i,false);if(!l)continue;const count=Math.max(2,Math.floor(l.len/270));l.step=l.len/count;l.stops=[...Array(count).keys()].map(k=>posAt(l,k*l.step));l.sig=sig+i;lineCache.push(l)}
+  for(let i=0;i<lv('bus');i++){
+    const base=loop(av,rows,i,false);if(!base)continue;
+    const pts=base.seg.map(q=>q.p),a=pts[0],S0=[632,412],bay=[632+((i%3)-1)*32,365];
+    const all=[a,...gridRoute(...a,...S0),[bay[0],412],bay,[bay[0],412],S0,...gridRoute(...S0,...a),...pts.slice(1)];
+    let len=0,bayD=0;const seg=all.map((p,j)=>{const q=all[(j+1)%all.length],d=Math.abs(q[0]-p[0])+Math.abs(q[1]-p[1]),o={p,q,d,at:len};if(p===bay)bayD=len;len+=d;return o}).filter(o=>o.d);
+    const l={seg,len,sig:sig+i},count=Math.max(2,Math.floor(len/270));
+    l.ds=[...Array(count).keys()].map(k=>k*len/count).filter(d=>Math.abs(d-bayD)>90);l.ds.push(bayD);l.ds.sort((x,y)=>x-y);
+    l.bay=l.ds.indexOf(bayD);l.stops=l.ds.map(d=>posAt(l,d));lineCache.push(l)}
   return lineCache;
 }
 function busTick(){
   const lines=busLines(),old=S.buses||[];
-  S.buses=lines.flatMap((l,j)=>{const cars=Math.min(8,Math.max(2,Math.ceil(l.len/1500)));return[...Array(cars).keys()].map(c=>{
-    const b=old.find(o=>o.sig===l.sig&&o.car===c),at=Math.floor(l.stops.length*c/cars)%l.stops.length;return b||{sig:l.sig,car:c,line:j,d:at*l.step,dwell:1,at}})});
+  S.buses=lines.flatMap((l,j)=>{const cars=S.fleet??2;return[...Array(cars).keys()].map(c=>{
+    const b=old.find(o=>o.sig===l.sig&&o.car===c),at=Math.floor(l.ds.length*c/cars)%l.ds.length;return b||{sig:l.sig,car:c,line:j,d:l.ds[at],dwell:1,at}})});
   for(const b of S.buses){
     const l=lines[b.line];
     if(b.dwell>0){b.dwell--;continue}
-    if(S.buses.some(o=>o!==b&&o.line===b.line&&((o.d-b.d+l.len)%l.len)>0&&((o.d-b.d+l.len)%l.len)<95))continue;
-    const next=(Math.floor(b.d/l.step+1e-6)+1)*l.step,o=segAt(l,b.d),[x,y]=posAt(l,b.d),sp=Math.min(BUS_SPEED,next-b.d),w=redStop(x,y,o.q[0],o.q[1],sp);
+    let i=l.ds.findIndex(d=>d>b.d+.01),next=i<0?l.ds[i=0]+l.len:l.ds[i];
+    const o=segAt(l,b.d),[x,y]=posAt(l,b.d),sp=Math.min(BUS_SPEED,next-b.d,o.at+o.d-b.d),w=redStop(x,y,o.q[0],o.q[1],sp);
     if(w){b.d=(o.at+Math.abs(w[0]-o.p[0])+Math.abs(w[1]-o.p[1]))%l.len;continue}
-    b.d+=sp;if(b.d>=next-.01){b.at=Math.round(next/l.step)%l.stops.length;b.d=b.at*l.step;b.dwell=1}
+    b.d+=sp;
+    if(b.d>=next-.01){b.at=i;b.d=l.ds[i];const mates=S.buses.filter(m=>m!==b&&m.line===b.line),gap=Math.min(l.len,...mates.map(m=>(m.d-b.d+l.len)%l.len));
+      b.dwell=i===l.bay?8:gap<l.len/(mates.length+1)*.6?4:1}
+    else b.d%=l.len;
   }
 }
 const man=(ax,ay,bx,by)=>Math.abs(ax-bx)+Math.abs(ay-by);
@@ -702,7 +755,7 @@ function planBus(n,tx,ty){
   let best=null,cost=direct*.6;
   busLines().forEach((l,j)=>{
     const near=(x,y)=>l.stops.reduce((a,p,i)=>man(x,y,...p)<man(x,y,...l.stops[a])?i:a,0),from=near(n.x,n.y),to=near(tx,ty);
-    if(from===to||((to-from+l.stops.length)%l.stops.length)*l.step>2800)return;
+    if(from===to||(l.ds[to]-l.ds[from]+l.len)%l.len>3200)return;
     const walk=man(n.x,n.y,...l.stops[from])+man(tx,ty,...l.stops[to]);
     if(walk<cost){cost=walk;best={line:j,from,to,sig:l.sig}}
   });
@@ -715,8 +768,8 @@ function ride(n){
   const bus=S.buses.find(b=>b.line===t.line&&(t.state==='ride'?b===S.buses[t.bus]:b.dwell>0&&b.at===t.from&&S.buses.length));
   if(t.state==='wait'){
     if(bus&&n.money>=FARE&&S.npcs.filter(m=>m.trip?.state==='ride'&&m.trip.bus===S.buses.indexOf(bus)).length<20){
-      n.money-=FARE;S.fund+=FARE;book('fare',FARE);t.state='ride';t.bus=S.buses.indexOf(bus);
-    }else if(S.t-t.since>150){const d=t.dest;go(n,d,false,true)}
+      n.money-=FARE;S.busFund=(S.busFund||0)+FARE;S.boarded=(S.boarded||0)+1;book('fare',FARE);t.state='ride';t.bus=S.buses.indexOf(bus);
+    }else if(S.t-t.since>200){const d=t.dest;go(n,d,false,true)}
     return;
   }
   const b=S.buses[t.bus];if(!b){go(n,t.dest);return}
@@ -743,7 +796,7 @@ function tick(){
       const[tx,ty]=n.path[0],d=Math.hypot(tx-n.x,ty-n.y);
       const sp=onGrid(n.x,n.y)&&onGrid(tx,ty)?speedOf():d<80?8:16,hold=redStop(n.x,n.y,tx,ty,sp);
       if(hold){[n.x,n.y]=hold;n.wait=true;continue}n.wait=false;
-      if(d<=sp){n.x=tx;n.y=ty;n.path.shift();if(!n.path.length&&!n.trip){n.at=n.target;n.arr=S.t}}
+      if(d<=sp){n.x=tx;n.y=ty;n.path.shift();if(!n.path.length&&!n.trip){n.at=n.target;n.arr=S.t;arrive(n)}}
       else{n.x+=(tx-n.x)/d*sp;n.y+=(ty-n.y)/d*sp}
       continue;
     }
@@ -756,34 +809,49 @@ function tick(){
     else if(n.at==='square'||EXTRA[kind(n.at)]){n.fun=clamp(n.fun+.25);if(n.at==='gym')n.energy=clamp(n.energy+.07)}
   }
   if(S.t%20===0)socialize();
+  converse();
 }
-const PLACE_TALK={fair:['Đi đu quay không?','Đi chứ, ngắm sông từ trên cao!'],mount:['Sắp lên tới đỉnh chưa?','Cố thêm chút, cảnh đẹp lắm!'],woods:['Nghe tiếng chim hót chưa?','Không khí trong rừng dễ chịu thật.'],picnic:['Mình có mang bánh, ăn không?','Cho mình một cái với!'],cafe:['Cà phê ở đây thơm thật.','Ừ, mình hay ghé để thư giãn.'],park:['Cây xanh mát quá nhỉ?','Đi dạo ở đây dễ chịu hẳn.'],gym:['Hôm nay tập mấy hiệp rồi?','Mới hai thôi, mệt phết!'],library:['Cậu đang đọc cuốn gì thế?','Một cuốn tiểu thuyết, hay lắm.'],square:['Quảng trường hôm nay đông vui ghê.','Ra hóng gió là đúng bài.'],cinema:['Phim này nghe nói hay lắm.','Vậy xem xong bàn tiếp nhé.'],market:['Rau hôm nay tươi quá.','Hàng từ trang trại mình đấy.'],clinic:['Bạn cũng đến khám à?','Ừ, kiểm tra cho yên tâm.'],school:['Lớp hôm nay thế nào?','Bọn trẻ hiếu động lắm!'],farm:['Vụ này có vẻ được mùa.','Trời thuận là mừng rồi.'],plant:['Đơn hàng xuất đi nhiều ghê.','Làm không ngơi tay luôn.'],office:['Dự án của cậu xong chưa?','Sắp rồi, còn chút nữa.']};
+const PLACE_TALK={shelter:['Mấy bé ở đây đáng yêu quá!','Mình vừa góp chút tiền nuôi chúng.'],fair:['Đi đu quay không?','Đi chứ, ngắm sông từ trên cao!'],mount:['Sắp lên tới đỉnh chưa?','Cố thêm chút, cảnh đẹp lắm!'],woods:['Nghe tiếng chim hót chưa?','Không khí trong rừng dễ chịu thật.'],picnic:['Mình có mang bánh, ăn không?','Cho mình một cái với!'],cafe:['Cà phê ở đây thơm thật.','Ừ, mình hay ghé để thư giãn.'],park:['Cây xanh mát quá nhỉ?','Đi dạo ở đây dễ chịu hẳn.'],gym:['Hôm nay tập mấy hiệp rồi?','Mới hai thôi, mệt phết!'],library:['Cậu đang đọc cuốn gì thế?','Một cuốn tiểu thuyết, hay lắm.'],square:['Quảng trường hôm nay đông vui ghê.','Ra hóng gió là đúng bài.'],cinema:['Phim này nghe nói hay lắm.','Vậy xem xong bàn tiếp nhé.'],market:['Rau hôm nay tươi quá.','Hàng từ trang trại mình đấy.'],clinic:['Bạn cũng đến khám à?','Ừ, kiểm tra cho yên tâm.'],school:['Lớp hôm nay thế nào?','Bọn trẻ hiếu động lắm!'],farm:['Vụ này có vẻ được mùa.','Trời thuận là mừng rồi.'],plant:['Đơn hàng xuất đi nhiều ghê.','Làm không ngơi tay luôn.'],office:['Dự án của cậu xong chưa?','Sắp rồi, còn chút nữa.']};
+function topics(a,b,bad){
+  const v=bond(a.id,b.id),A=a.name.split(' ').pop(),B=b.name.split(' ').pop(),o=[],add=(c,w,...l)=>{if(c)for(let i=0;i<w;i++)o.push(l)};
+  if(bad){
+    add(1,3,`${B} ơi, hôm trước mình chờ cậu cả buổi đấy.`,'Mình kẹt việc, đâu phải cố ý.','Ít ra cũng phải nhắn một câu chứ.','Lúc đó rối quá, mình quên mất.','Lần nào cũng quên. Mình buồn lắm.','Thôi được rồi, mình xin lỗi.');
+    add(1,2,'Sao cậu kể chuyện của mình cho người khác?','Mình chỉ nói là cậu đang cần giúp thôi.','Nhưng mình đâu có muốn ai biết.','Mình nghĩ họ giúp được cậu mà.','Lần sau hãy hỏi mình trước.');
+    return o}
+  if(a.love===b.id||a.spouse===b.id){
+    add(1,8,`Hôm nay đi làm có mệt không, ${B}?`,'Cũng mệt, nhưng gặp nhau là đỡ rồi.','Cuối tuần mình ra bờ sông đi đu quay nhé?','Được đấy, nhớ mang theo ít bánh.','Vậy hẹn thế nhé.');
+    add(S.kids.some(k=>k.p.includes(a.id)),6,'Con nhà mình dạo này lớn nhanh quá.','Mới đó mà đã biết hỏi đủ thứ.','Phải để dành tiền cho con ăn học.','Ừ, hay mình bớt ăn quán lại.','Vì con thì được thôi.')}
+  add(v<15,6,`Chào bạn, mình là ${A}. Bạn mới đến à?`,`Mình là ${B}. Cũng đi ngang đây thường thôi.`,`Mình làm ${a.job.toLowerCase()}, còn bạn?`,`Mình làm ${b.job.toLowerCase()}. Việc cũng ổn.`,'Khi nào rảnh ghé hội nhóm với mình nhé.','Hay đấy, để mình thử.');
+  add(a.sick,8,'Mình thấy người cứ gai gai, chắc ốm rồi.','Trông cậu xanh lắm. Đã đi khám chưa?',a.money>=20?'Chưa, mai mình định ra trạm xá.':'Chưa, mình đang kẹt tiền khám.',a.money>=20?'Đi sớm đi, để lâu nặng thêm.':'Thành phố có phúc lợi đó, hỏi thử xem.','Ừ, cảm ơn cậu đã lo.');
+  add(S.rain,3,'Mưa mãi thế này đi đâu cũng ngại.','Mình ướt hết giày lúc chờ xe buýt.','May mà trạm có mái che.','Nhớ mang dù, đừng để cảm lạnh.','Ừ, đợt trước mình ốm cả tuần.');
+  add(!S.rain&&temperature()>=29,3,`Nóng ${temperature()} độ rồi, chịu không nổi.`,'Mình phải đội nón mới dám ra đường.','Giá mà thành phố trồng thêm cây.',(S.forest||0)>2?'Cũng may rừng ngoài kia làm dịu bớt.':'Đúng vậy, mình sẽ đề nghị hội đồng.','Cây nhiều thì ai cũng được nhờ.');
+  add(!S.rain&&temperature()<=21,3,'Trời trở lạnh rồi đấy.','Mình vừa lôi áo ấm ra mặc.','Tối nay làm nồi lẩu thì tuyệt.','Rủ thêm mấy người trong hội đi.');
+  add(a.money<20,4,'Tháng này mình túng quá, tính không ra.',`Sao vậy? Làm ${a.job.toLowerCase()} không đủ à?`,a.debt>0?`Còn nợ ngân hàng $${Math.ceil(a.debt)} nữa.`:'Chi tiêu nhiều hơn thu cậu ạ.',v>=40?'Cần gấp thì cứ nói, mình đỡ một phần.':'Thử thi tuyển nghề lương cao hơn xem.','Ừ, mình sẽ tính lại.');
+  add(b.biz,4,`${b.biz?.name} của cậu dạo này thế nào?`,b.biz?.total>0?'Có lãi, khách quen ghé đều.':'Ế lắm, lỗ mấy hôm liền rồi.',b.biz?.total>0?'Giỏi quá, bí quyết là gì thế?':'Hay đổi món hoặc giảm giá xem sao?',b.biz?.total>0?'Mở cửa đúng giờ, nói chuyện vui vẻ thôi.':'Mình cũng đang tính, sợ không đủ vốn.','Mai mình rủ bạn bè qua ủng hộ nhé.');
+  add(S.council?.list?.length,2,`Cậu thấy ${S.npcs[S.council?.list?.[0]?.id]?.name} trong hội đồng làm được việc không?`,(S.cond??100)>=50?'Đường sá, công trình vẫn được chăm sóc.':'Công trình xuống cấp thế kia cơ mà.',`Ngân sách giờ còn $${S.fund|0} thôi.`,S.fund>500?'Vậy thì nên làm thêm tiện ích.':'Phải chi tiêu dè sẻn rồi.','Kỳ bầu tới mình sẽ cân nhắc kỹ.');
+  const req=Object.keys(S.req||{})[0];add(req,4,`Nghe chuyện đề xuất ${req?PROJECTS[req][0].replace(/^\S+ /,'').toLowerCase():''} chưa?`,'Có, mấy người xóm mình bàn suốt.','Theo cậu có nên làm không?',S.fund>400?'Nên chứ, thành phố đang có tiền.':'Cũng hay, nhưng ngân sách eo hẹp quá.','Để xem hội đồng biểu quyết ra sao.');
+  add(a.pet,3,`${a.pet?.name} nhà mình hôm qua nghịch lắm.`,'Nó làm gì mà cậu cười thế?','Tha dép đi giấu khắp nhà.',b.pet?`${b.pet.name} nhà mình cũng y hệt.`:'Nghe mà muốn nuôi một bé.',b.pet?'Đúng là không giận nổi.':'Ra trại nhận nuôi đi, mấy bé đáng yêu lắm.');
+  add(!a.pet,1,'Mình định ra trại nhận nuôi xem thử.','Cậu có thời gian chăm không?','Sáng tối dắt đi một vòng là được.','Nhớ góp chút tiền cho trại nữa nhé.');
+  add(!S.rain,2,'Cuối tuần này cậu định đi đâu?','Chưa biết, ở nhà mãi cũng chán.','Lên núi leo bộ đi, đỉnh có tuyết đấy.','Mệt lắm, hay picnic ở bìa rừng?','Cũng được, mình mang thảm, cậu mang đồ ăn.','Chốt nhé!');
+  add(age(a)>=50,4,'Mình sắp đến tuổi nghỉ hưu rồi.','Thời gian nhanh thật. Cậu có kế hoạch gì?','Chắc nuôi thú và đi dạo ven sông.','Nghe thảnh thơi quá.','Chỉ mong sức khỏe còn tốt.');
+  const news=S.log.slice(0,8).find(x=>/🤝|💍|👶|🕯️|📉|🏪|🏡|⚔️|🗳️/.test(x)&&!x.includes(a.name)&&!x.includes(b.name));
+  if(news){const t=news.slice(news.indexOf(': ')+2);add(1,5,'Cậu nghe tin gì chưa?','Chưa, có chuyện gì thế?',t,/🕯️|📉|💔/.test(t)?'Buồn thật. Mong mọi người vượt qua.':'Ồ, đáng mừng cho họ đấy.','Ở phố này tin gì cũng lan nhanh.')}
+  add(1,1,`Lâu rồi mới gặp, ${B}. Dạo này sao?`,`Vẫn đi làm ${b.job.toLowerCase()} đều.`,'Giữ sức khỏe nhé.','Cậu cũng vậy, hẹn gặp lại.');
+  return o;
+}
 function talk(a,b,bad){
-  const v=bond(a.id,b.id),nm=b.name,o=[],add=(c,x,y,w=1)=>{if(c)for(let i=0;i<w;i++)o.push([x,y])};
-  if(bad){add(1,`${nm}, sao hôm trước cậu lỡ hẹn?`,'Mình bận thật mà, đừng trách!');add(1,'Cậu lúc nào cũng chỉ nghĩ cho mình.','Nói vậy là không công bằng!');add(a.debt>0,'Đang rầu chuyện nợ, đừng đùa nữa.','Ai đùa đâu mà cáu!')}
-  else{
-    add(a.pet,`${a.pet?.name} nhà mình nghịch lắm.`,b.pet?`${b.pet.name} nhà mình cũng vậy!`:'Đáng yêu quá, mình cũng muốn nuôi.',2);
-    add(a.sick,'Mình đang ốm, mệt quá...',v>=40?'Để mình đưa đi trạm xá nhé.':'Cậu nên đi khám sớm đi.',5);
-    add(b.sick,`${nm} trông xanh xao thế?`,'Ừ, mình bị ốm mấy hôm nay.',5);
-    add(a.money<20,'Tháng này mình kẹt tiền quá.',v>=40?'Cần gì cứ bảo mình.':'Thử tìm việc khác xem sao.',3);
-    add(a.biz,`Ghé ${a.biz?.name} của mình nhé!`,'Nhất định, nhớ giảm giá đấy.',2);
-    add(b.biz,`${b.biz?.name} dạo này sao rồi?`,b.biz?.total>0?'Khách đông, cũng có lãi.':'Ế lắm, đang lo đây.',2);
-    add(a.e[0]>55,'Hôm nay mình vui lắm!','Có chuyện gì tốt kể nghe với!',2);
-    add(a.e[1]>40||a.e[4]>40,'Dạo này mình thấy hơi buồn.',v>=40?'Mình ở đây, cứ kể đi.':'Cố lên, rồi sẽ ổn.',3);
-    add(S.w===2,'Mưa suốt, ướt hết cả người.','Nhớ mang dù nhé.',2);add(S.w===3,'Bão to quá, đáng sợ thật.','Về sớm cho an toàn.',4);
-    add(S.w===0,'Nắng đẹp nhỉ!','Ừ, thời tiết thế này thích thật.');
-    add(S.council&&S.t/1440-S.council.day<3,'Cậu thấy hội đồng mới thế nào?','Mong họ lo cho dân.',3);
-    add(Object.keys(S.req||{}).length,'Thành phố mình nên có thêm tiện ích.','Đồng ý, để xem hội đồng quyết sao.');
-    add(PLACE_TALK[kind(a.at)],...(PLACE_TALK[kind(a.at)]||[]),3);
-    add(hour()<10,`Chào buổi sáng, ${nm}!`,'Chào, chúc một ngày tốt lành.',2);add(hour()>=18,'Tối nay cậu làm gì?','Về nghỉ sớm, mai còn đi làm.',2);
-    add(v<15,`Chào, mình là ${a.name}.`,`Rất vui được gặp, mình là ${nm}.`,6);
-    add(v>=75,'Cuối tuần lại đi cùng nhau nhé?','Tất nhiên, bạn thân mà!',3);
-    add(a.love===b.id,'Gặp em là hết mệt.'.replace('em',isF(b)?'em':'anh'),'Mình cũng nhớ cậu.',8);
-    add(v<=-30,'...Lâu rồi không nói chuyện.','Ừ. Mình cũng muốn làm hòa.',6);
-  }
-  const[x,y]=o.length?pick(o):['Dạo này sao rồi?','Vẫn ổn, cảm ơn cậu.'];
-  a.say=x;a.sayT=30;b.say='';b.next={t:S.t+20,text:y};
-  if(!fast){(S.chat??=[]).unshift(`${a.name}: ${x}`,`↳ ${nm}: ${y}`);S.chat.length=Math.min(S.chat.length,40)}
+  S.convs??=[];if(S.convs.some(c=>[c.a,c.b].some(i=>i===a.id||i===b.id)))return;
+  S.convs.push({a:a.id,b:b.id,lines:pick(topics(a,b,bad)),i:0,t:S.t,at:a.at});
+}
+function converse(){
+  S.convs=(S.convs||[]).filter(c=>{
+    if(S.t<c.t)return true;
+    const who=[S.npcs[c.a],S.npcs[c.b]];
+    if(c.i>=c.lines.length||who.some(n=>n.dead||n.away||n.path.length||n.at!==c.at))return false;
+    const n=who[c.i%2],text=c.lines[c.i];n.say=text;n.sayT=20;who[1-c.i%2].say='';
+    if(!fast){(S.chat??=[]).unshift(`${n.name} → ${who[1-c.i%2].name}: ${text}`);S.chat.length=Math.min(S.chat.length,60)}
+    c.i++;c.t=S.t+18;return true;
+  });
 }
 function socialize(){
   const free=S.npcs.filter(n=>!n.away&&n.at&&n.energy>20).sort(()=>Math.random()-.5),done=new Set();
@@ -842,7 +910,7 @@ btn('acts','💊 Đi khám',()=>{const n=me();if(!n.sick)say(`${n.name} đang kh
 btn('acts','💲 Rao bán nhà/đất',()=>{if(!sell(me()))say(`${me().name} không có gì để bán.`)});
 btn('acts','🏪 Mở kinh doanh',()=>{if(!openBiz(me()))say(`${me().name} chưa mở được (cần đủ vốn hoặc đã có cửa hàng).`)});
 btn('acts','🚫 Nghỉ chơi bạn thân nhất',()=>{const n=me(),f=friends(n)[0];if(f)change(n,f,-bond(n.id,f.id)-40);else say(`${n.name} chưa có bạn.`)});
-btn('acts','🐾 Nhận nuôi thú ($40)',()=>{if(!adopt(me()))say(`${me().name} đã có thú cưng hoặc chưa đủ $40.`)});
+btn('acts','🐾 Đến trại nhận nuôi',()=>{const n=me();if(n.pet||n.money<10||n.away)say(`${n.name} đã có thú, đang đi vắng hoặc chưa đủ $10.`);else{n.wantPet=true;go(n,'j0',true)}});
 btn('acts','Đổi hội nhóm',()=>{me().grp=(me().grp+1)%3});
 btn('acts','Đổi nghề',()=>{const n=me(),all=Object.keys(JOBS).filter(j=>j!=='Nghỉ hưu'&&quota(j)>0);if(n.job==='Nghỉ hưu')say(`${n.name} đã nghỉ hưu.`);else apply(n,all[(all.indexOf(n.job)+1)%all.length])});
 btn('acts','Cho về nhà ngủ',()=>go(me(),me().home,true));
@@ -990,7 +1058,7 @@ function family(){
 function infra(){
   const l=S.led?.last||{},c=S.cond??100;
   $('infra').innerHTML=`<h2>Hạ tầng, môi trường và bảo trì</h2>`+Object.keys(INFRA).map(k=>`<div>${INFRA[k][0]}: <b>${lv(k)}/${INFRA[k][2]}</b> · giá tiếp theo $${PROJECTS[k][1]} · bảo trì khoảng $${Math.round(INFRA[k][3]*.45)}/ngày mỗi cái</div>`).join('')
-  +`<p>🔧 Phí bảo trì dự tính <b>$${upkeep()}</b>/ngày, hôm qua trả $${(l.upkeep||0)|0}.<br>Tình trạng công trình: <b style="color:${c<50?'#e4572e':'#3fae7a'}">${c|0}%</b><br>🌡️ ${temperature()}°C · chỉ số xanh ${green()} (giảm bão, giữ ẩm, hạ nhiệt)</p>`;
+  +`<p>🚌 ${lv('bus')} tuyến, ${S.fleet??2} xe mỗi tuyến · vận hành $${lv('bus')*(S.fleet??2)*CAR_COST}/ngày · vé hôm qua $${(l.fare||0)|0} · quỹ xe buýt $${(S.busFund||0)|0}<br>🐾 ${shelters()} trại nhận nuôi · quỹ quyên góp $${(S.shelterFund||0)|0} · ${living().filter(n=>n.pet).length} người có thú</p><p>🔧 Phí bảo trì dự tính <b>$${upkeep()}</b>/ngày, hôm qua trả $${(l.upkeep||0)|0}.<br>Tình trạng công trình: <b style="color:${c<50?'#e4572e':'#3fae7a'}">${c|0}%</b><br>🌡️ ${temperature()}°C · chỉ số xanh ${green()} (giảm bão, giữ ẩm, hạ nhiệt)</p>`;
 }
 function panel(){
   lifeInit();infra();
@@ -1067,7 +1135,7 @@ const SHAPES={
   _hall:g=>{block(g,88,40,40,0xf4f1e8);for(let x=-33;x<=33;x+=22)cyl(3.5,40,0xd8d2c0,x,20,4,g);mesh(new T.SphereGeometry(24,16,8,0,2*Math.PI,0,Math.PI/2),0xc9a227,0,40,-18,g);box(2,22,2,0x555555,0,74,-18,g)},
   _pond:g=>{cyl(38,2,0x4fa8d8,0,2,-6,g,24);for(const[x,z]of[[-10,-8],[12,6]])mesh(new T.SphereGeometry(4,8,8),0xffd94a,x,5,z,g);tree(g,-42,-30);tree(g,42,-30)},
   _bus:g=>{box(108,1.5,90,0x5b6b71,0,1.5,0,g);for(const x of[-48,-16,16,48])box(2,.6,56,0xffffff,x,2.6,8,g);
-    box(100,22,14,0xf4f1e8,0,11,-34,g);box(106,3,30,0x2e86ab,0,30,-24,g);for(const x of[-48,0,48])box(3,30,3,0x555555,x,15,-12,g);windows(g,96,14,-26.5,1,6,0x23404d);for(const x of[-32,0,32])box(14,4,4,0x8a5a3b,x,4,-8,g)},
+    box(100,22,14,0xf4f1e8,0,11,-34,g);windows(g,96,14,-26.5,1,6,0x23404d);box(106,3,16,0x2e86ab,0,44,-30,g);for(const x of[-50,50])box(3,44,3,0x555555,x,22,-24,g);for(const x of[-32,0,32])box(14,4,4,0x8a5a3b,x,4,-24,g)},
   h0:g=>{house(g,-22,46,34,0xcfe8c9,0x2f7d4a,{noPath:1});house(g,27,38,28,0xe3f2df,0x2f7d4a,{noPath:1});house(g,0,28,42,0xd8efd2,0x256b3f);tree(g,-50,8);tree(g,50,8)},
   h1:g=>{house(g,0,44,30,0xf6d7b8,0xb5523b);house(g,-40,28,26,0xfbe8d0,0x9d4533,{noPath:1});house(g,40,28,26,0xfbe8d0,0x9d4533,{noPath:1});for(let x=-50;x<=50;x+=9)if(Math.abs(x)>9)box(2.5,9,2.5,0xffffff,x,5,34,g)},
   h2:g=>{const f=Math.min(9,3+(S.npcs.length/10|0)),h=f*16+12;block(g,82,h,38,0xd99a8b);windows(g,78,26,1.5,f,5);box(86,4,42,0x6d4c48,0,h+2,-18,g)},
@@ -1080,6 +1148,8 @@ const SHAPES={
   mount:g=>{for(const x of[-24,24])box(6,30,6,0x8a5a3b,x,15,-6,g);box(62,9,5,0x6f4a2d,0,32,-6,g);for(let i=0;i<5;i++)box(14,2,9,0xd9c7a0,0,2,30-i*12,g);mesh(new T.DodecahedronGeometry(12),0x8d969c,36,8,10,g)},
   woods:g=>{for(const[x,z]of[[-40,-28],[-18,-34],[20,-34],[42,-26],[-44,4],[44,6]])mesh(new T.ConeGeometry(11,32,8),0x2f6b43,x,22,z,g),box(4,10,4,0x7a5230,x,5,z,g);for(let i=0;i<5;i++)box(11,1,7,0xd9c7a0,0,2,30-i*13,g);for(const x of[-20,20])box(4,24,4,0x8a5a3b,x,12,-10,g);box(48,8,3,0x6f4a2d,0,28,-10,g)},
   picnic:g=>{for(const x of[-24,24])box(5,28,5,0x8a5a3b,x,14,-10,g);box(60,9,4,0x3a86ff,0,31,-10,g);box(28,1,22,0xd7263d,-22,2,16,g);box(8,6,6,0x8a5a3b,-16,5,12,g)},
+  shelter:g=>{house(g,-30,40,28,0xffe0b5,0xc0563a,{noPath:1});for(let x=-4;x<=52;x+=8){box(2,10,2,0xffffff,x,6,-36,g);box(2,10,2,0xffffff,x,6,34,g)}for(let z=-36;z<=34;z+=10)box(2,10,2,0xffffff,52,6,z,g);
+    for(const z of[-36,34])box(56,1.5,1.5,0xffffff,24,9,z,g);box(1.5,1.5,70,0xffffff,52,9,-1,g);box(12,8,10,0x8a5a3b,38,5,-24,g);gable(g,13,9,-24,0x6f3a2a,38);box(10,2,6,0x4fc3e8,16,2,18,g)},
   farm:g=>{for(let i=0;i<5;i++){box(100,3,8,0x8a5a3b,0,3,-32+i*16,g);for(let x=-45;x<=45;x+=15)mesh(new T.ConeGeometry(4,11,6),i%2?0xe8c547:0x3f9b4f,x,10,-32+i*16,g)}block(g,24,18,20,0xb5332b,-38)},
   plant:g=>{block(g,96,40,46,0x6c7f8f);windows(g,92,22,5.5,1,6,0xffe27a);for(const x of[-32,0,32])gable(g,32,40,-18,0x41505c,x);cyl(6,80,0xa4513a,40,40,-38,g);for(const x of[-40,-28,-34])box(10,9,10,0xc99a5b,x,x===-34?14:5,24,g)},
   market:g=>{[0xe4572e,0x3fae7a,0xf2b705].forEach((c,i)=>{const x=-34+i*34;box(28,10,22,0x8a5a3b,x,5,-10,g);for(const d of[-12,12])box(2,28,2,0x555555,x+d,14,-10,g);gable(g,28,26,-10,c,x)})},
@@ -1133,7 +1203,7 @@ function scenery(g,x0,x1,y0,y1,av){
   const gaps=(list,a,b)=>list.slice(1).map((v,i)=>[list[i]+a,v-b]);
   for(let y=y0;y<=y1;y+=135){
     for(const[a,b]of gaps(av,13,13))for(const d of[-18,18])box(b-a,3,9,0xcfc8b8,(a+b)/2-400,0,y+d-350,g);
-    for(let x=x0+70;x<x1;x+=190){if(av.some(v=>Math.abs(v-x)<30))continue;box(2.5,42,2.5,0x39474d,x-400,21,y-19-350,g);const b=new T.Mesh(new T.SphereGeometry(5,8,8),lampMat);b.position.set(x-400,44,y-19-350);g.add(b)}
+    for(let x=x0+70;x<x1;x+=190){if(av.some(v=>Math.abs(v-x)<30))continue;box(2.5,42,2.5,0x39474d,x-400,21,y-24-350,g);const b=new T.Mesh(new T.SphereGeometry(5,8,8),lampMat);b.position.set(x-400,44,y-24-350);g.add(b)}
   }
   for(const v of av)for(let y=y0;y<y1;y+=135)for(const d of[-18,18])box(9,2.6,135-45,0xcfc8b8,v+d-400,0,y+67.5-350,g);
   for(let i=0;i<90;i++){const x=x0-60+(i*137)%(x1-x0+120),y=i%2?y0-45-(i*29)%40:y1+35+(i*31)%60;if(i%3)tree(g,x-400,y-350);else mesh(new T.SphereGeometry(7,8,6),[0x4f9a55,0xe98ab0,0xf2d14e][i%9/3],x-400,4,y-350,g)}
@@ -1186,10 +1256,10 @@ function wildlife(){
   const add=(type,n,x,z,r,y=0,k=1)=>{for(let i=0;i<n;i++){const a=animal(type,fauna);a.scale.setScalar(k);critters.push({a,x,z,r:r*(.5+i%3*.25),y,ph:i*2.1+x,v:.00035+i%3*.0001})}};
   const at=k=>{const p=place(k);return[p[0]+52-400,p[1]+45-350]};
   add('duck',4,...at('_pond'),24,1);
-  for(let i=0;i<lv('farm');i++)add('cow',2,...at('a'+i),34,0,1.5);
+  for(let i=0;i<shelters();i++){const[x,z]=at('j'+i);['dog','cat','rabbit','duck','dog','cat'].forEach((t,k)=>add(t,1,x+8+(k%3)*16,z-14+(k>2?24:0),8,1,1.1))}
   for(let i=0;i<lv('eco');i++)add('rabbit',2,...at('e'+i),30);
   for(let i=0;i<lv('forest');i++)add('deer',2,(marks?.picnics?.[0]?.[0]??1100)+90,-500+i*170,60,0,1.6);
-  add('swan',3,-650,100,26,3,1.2);
+  add('swan',3,marks?.wx??-650,100,24,3,1.2);
 }
 function roundabout(g,x,z){
   const disc=(r,h,c,y)=>mesh(new T.CylinderGeometry(r,r,h,32),c,x,y,z,g);
@@ -1232,7 +1302,7 @@ function trails(g){
 }
 function animate(){
   const t=performance.now();
-  runDepot(performance.now());rides.forEach(detour);buses.forEach(detour);
+  rides.forEach(detour);buses.forEach(detour);
   if(lights)[0,1].forEach(p=>[0,1].forEach(axis=>{const on=lightState(p,0,!axis);lights[p][axis].forEach((m,c)=>m.color.setHex(c===on?[0xff2d2d,0xffc400,0x22e05a][c]:0x3a3a3a))}));
   spinners.forEach(r=>r.rotation.z=t*(S.w===3?.004:S.w===2?.0018:.0008));
   for(const c of critters){const a=c.ph+t*c.v*(S.speed===0?0:1);c.a.position.set(c.x+Math.cos(a)*c.r,c.y,c.z+Math.sin(a)*c.r*.6);c.a.rotation.y=Math.atan2(-Math.sin(a),Math.cos(a)*.6);gait(c.a,S.speed!==0,t+c.ph*300)}
@@ -1240,9 +1310,10 @@ function animate(){
     const p=n.pet,o=people[i];let q=pets[i];
     if(!p||n.dead||n.away||!o||n.trip?.state==='ride'){if(q)q.visible=false;return}
     if(!q||q.type!==p.type){if(q)scene.remove(q);q=pets[i]=animal(p.type,scene);q.type=p.type}
-    q.visible=true;
-    if(o.visible){const walk=n.path.length&&!n.wait;gait(q,walk,t);q.position.set(o.position.x+11,walk?Math.abs(Math.sin(t/90+i))*2:0,o.position.z+7);q.rotation.y=o.rotation.y}
-    else{gait(q,true,t);const h=place(n.home),a=t/1800+i;q.position.set(h[0]+52-400+Math.sin(a)*24,0,h[1]+93-350+Math.cos(a*1.7)*4);q.rotation.y=Math.cos(a)>0?Math.PI/2:-Math.PI/2}
+    const at=n.path.length?null:n.at,home=place(n.home),g=gate(n,n.home),d=g.tail[g.tail.length-1],side=facing(n.home);
+    if(at&&['park','square','picnic','woods','shelter','eco'].includes(kind(at))&&o.visible){q.visible=true;q.position.set(o.position.x+9,0,o.position.z+6);gait(q,false,t)}
+    else{q.visible=true;const a=t/2600+i,ax=side==='S'||side==='N';q.position.set(d[0]-400+(ax?22:0)+Math.sin(a)*5,0,d[1]-350+(ax?0:22)+Math.cos(a)*4);q.rotation.y=a;gait(q,true,t)}
+    if(home[0]===undefined)q.visible=false;
   });
 }
 function landscape(g){
@@ -1291,6 +1362,12 @@ function transit(g,x0,x1,y0,y1,av){
   for(const y of rows)for(const v of av){
     if(isRound(v,y)){roundabout(g,v-400,y-350);continue}
     if(v===av[0]||v===av[av.length-1]||y===rows[0]||y===rows[rows.length-1])continue;
+    const m_=Math.round((v-142)/280),r_=Math.round((y-142)/135);
+    if(!signalled(m_,r_)){
+      const hzMain=priRow(r_),vtMain=priAv(m_);
+      if(hzMain!==vtMain)for(const d of[-1,1]){const sx=v-400+(hzMain?d*18:d*24),sz=y-350+(hzMain?d*24:-d*18);box(1.4,16,1.4,0x555555,sx,8,sz,g);const t=mesh(new T.ConeGeometry(5,8,3),0xe63946,sx,19,sz,g);t.rotation.x=Math.PI;
+        for(let k=-9;k<=9;k+=6)box(hzMain?3:2,.6,hzMain?2:3,0xffffff,v-400+(hzMain?k:d*16),1.5,y-350+(hzMain?d*16:k),g)}
+      continue}
     const p=(((Math.round((v-142)/280)+Math.round((y-142)/135))%2)+2)%2;
     for(const[dx,dz,axis]of[[-18,17,0],[18,-17,0],[-17,-18,1],[17,18,1]]){
       const x=v-400+dx,z=y-350+dz;box(1.6,24,1.6,0x333333,x,12,z,g);box(5.5,17,5.5,0x222222,x,31,z,g);
@@ -1301,7 +1378,7 @@ function transit(g,x0,x1,y0,y1,av){
 }
 let lights;
 let route=null;const rides=[];
-const buses=[];
+const buses=[],drivers=[];
 function makeBus(){
   const v=new T.Group(),Y=0xffb703,W=0xffffff,G=0x9fd4f0,K=0x222831;
   const shape=(w,h,d,r,c,x,y,z=0)=>{const q=new T.Shape(),a=w/2,b=h/2;q.moveTo(-a+r,-b);q.lineTo(a-r,-b);q.quadraticCurveTo(a,-b,a,-b+r);q.lineTo(a,b-r);q.quadraticCurveTo(a,b,a-r,b);q.lineTo(-a+r,b);q.quadraticCurveTo(-a,b,-a,b-r);q.lineTo(-a,-b+r);q.quadraticCurveTo(-a,-b,-a+r,-b);
@@ -1328,6 +1405,13 @@ function drawBuses(){
     v.tag.visible=n>0;if(n){v.tag.material=label('🚌 '+n+' khách');v.tag.scale.set(60,11,1)}
   });
   buses.slice(list.length).forEach(v=>v.visible=false);
+  // doi tai tai ben
+  lines.forEach((l,j)=>{
+    const b=list.find(b=>b.line===j&&b.at===l.bay&&b.dwell>0);let d=drivers[j];
+    if(!b){if(d)d.visible=false;return}
+    if(!d){d=drivers[j]=person({id:j,name:'Tài xế',f:false});for(const k of['bub','ring','pack','apron','hat','umbrella','scarf'])d[k]&&(d[k].visible=false);d.bike.visible=false;d.body.material.color.set(0x1d3557)}
+    const u=1-b.dwell/8,[x,y]=l.stops[l.bay];d.visible=true;d.position.set(x-400+16,0,y-350-28+Math.sin(u*Math.PI)*24);d.legs.forEach((g,k)=>g.rotation.x=Math.sin(performance.now()/110+k*Math.PI)*.6);
+  });
 }
 function vehicles(){
   drawBuses();if(!route)return;
@@ -1356,7 +1440,9 @@ function scenic(g,x0,x1,y0,y1){
   // rung bao quanh
   for(let i=0;i<260;i++){const a=(i*73)%100/100,b=(i*37)%100/100,side=i%4;
     const[x,z]=side===0?[wx-110-a*260,N-200+b*(So-N+600)]:side===1?[Rr+90+a*380,N-80+b*(So-N+100)]:side===2?[L-300+a*(Rr-L+700),sz+110+b*260]:[Rr-200+a*600,N-90-b*380];
-    if(side===1&&a>.25&&a<.75&&(b*5|0)%2===0)continue;tree(g,x,z)}
+    if(side===1&&a>.25&&a<.75&&(b*5|0)%2===0)continue;
+    const clear=[0,1,2,3].some(k=>{const py=N+(k+.5)*(So-N)/4;return x>Rr&&x<Rr+370&&Math.abs(z-py)<80})||[L+40,L+420,L+800].some(px=>z<N&&Math.abs(x-px)<30)||(x<L&&x>L-90)||(z>So&&z<So+90&&Math.abs(x-L-120)<30);
+    if(!clear)tree(g,x,z)}
   // bai picnic trong bia rung
   const picnics=[0,1,2,3].map(i=>[Rr+280,N+(i+.5)*(So-N)/4]);
   picnics.forEach(([x,z],i)=>{slab(x,z,150,110,0xa9d98a,1,.5);for(const[dx,dz,c]of[[-36,-18,0xd7263d],[30,20,0x3a86ff]]){slab(x+dx,z+dz,34,26,c,1,2);box(9,6,7,0x8a5a3b,x+dx+8,5,z+dz-4,g);mesh(new T.SphereGeometry(2.4,6,6),0xe4572e,x+dx-5,5,z+dz+3,g)}box(30,3,12,0x8a5a3b,x+4,9,z-40,g);box(3,9,3,0x6f4a2d,x-6,4,z-40,g);box(3,9,3,0x6f4a2d,x+14,4,z-40,g)});
@@ -1399,11 +1485,13 @@ function streets(keys){
     for(let x=x0+20;x<x1;x+=34)if(!av.some(v=>Math.abs(v-x-7)<26))box(14,1,1.6,0xffffff,x+7-400,1.2,y-350,g);
     for(const v of av)for(const d of[-24,24])if(v+d>x0&&v+d<x1)for(let z=-9;z<=9;z+=6)box(9,.5,3,0xffffff,v+d-400,1.3,y-350+z,g);
   }
+  for(const y of rows)if(priRow(Math.round((y-142)/135))){for(const d of[-1.6,1.6])box(x1-x0,.5,1,0xffa200,(x0+x1)/2-400,1.5,y-350+d,g);for(let x=x0+90;x<x1;x+=280){box(1.4,16,1.4,0x555555,x-400,8,y-350-18,g);const q=box(8,8,1,0xffc400,x-400,19,y-350-18,g);q.rotation.z=Math.PI/4}}
+  for(const v of av)if(priAv(Math.round((v-142)/280)))for(const d of[-2,2])box(1,.5,y1-y0,0xffa200,v-400+d,1.6,(y0+y1)/2-350,g);
   for(const v of av){box(26,2,y1-y0+26,0x4d5a60,v-400,0,(y0+y1)/2-350,g);for(let y=y0+20;y<y1;y+=34)if(!rows.some(r=>Math.abs(r-y-7)<26))box(1.6,1,14,0xf2b705,v-400,1.2,y+7-350,g)}
   scenery(g,x0,x1,y0,y1,av);if(!fauna){fauna=new T.Group();scene.add(fauna)}
   fauna.children.slice().forEach(o=>{o.traverse(m=>{if(m.isMesh){m.geometry.dispose();m.material.dispose()}});fauna.remove(o)});spinners=[];critters=[];
-  makeDepot();trails(g);wildlife();landscape(g);transit(g,x0,x1,y0,y1,av);scenic(g,x0,x1,y0,y1);
-  for(let i=0;i<S.trees*8;i++){const v=av[i%av.length],y=y0+40+Math.floor(i/av.length)*67%(y1-y0-60);tree(g,v-400+(i%2?19:-19),y-350)}
+  trails(g);landscape(g);transit(g,x0,x1,y0,y1,av);scenic(g,x0,x1,y0,y1);wildlife();
+  for(let i=0;i<S.trees*8;i++){const v=av[i%av.length],y=y0+40+Math.floor(i/av.length)*67%(y1-y0-60);tree(g,v-400+(i%2?27:-27),y-350)}
 }
 const FEMALE=['Chi','Hà','Lan','Ngọc','Quỳnh','Trang','Vy','Mai','Thảo','Yến'];
 const isF=n=>n.f??FEMALE.includes(n.name.split(' ')[0]);
@@ -1447,12 +1535,15 @@ function person(n){
   g.face=new T.Mesh(new T.PlaneGeometry(10,10),faceMat('normal',f));g.face.position.z=6.45;head.add(g.face);
   g.hat=cy(3.6,4.4,5,0xf2b705,0,8,0,head);
   g.apron=box(7,9,1,0xffffff,0,15,f?6:5,fig);
-  g.pack=box(8,10,4,0x2f6b3a,0,18,-6.5,fig);g.ring=mesh(new T.CylinderGeometry(8,8,1,24),0xf2b705,0,1,0,g);
+  g.pack=box(8,10,4,0x2f6b3a,0,18,-6.5,fig);
+  g.umbrella=new T.Group();fig.add(g.umbrella);mesh(new T.CylinderGeometry(.5,.5,26,6),0x444444,9,30,2,g.umbrella);mesh(new T.ConeGeometry(14,7,10),[0xe63946,0x457b9d,0x8338ec,0x2a9d8f][n.id%4],7,46,1,g.umbrella);
+  g.scarf=mesh(new T.TorusGeometry(3.6,1.6,6,14),[0xd62828,0xf77f00,0xffffff][n.id%3],0,25,0,fig);g.scarf.rotation.x=Math.PI/2;g.umbrella.visible=g.scarf.visible=false;g.ring=mesh(new T.CylinderGeometry(8,8,1,24),0xf2b705,0,1,0,g);
   g.traverse(m=>m.receiveShadow=false);g.tag=sprite(' ',30,g);g.bub=sprite(' ',48,g);
   const hats=g.hats={},hat=(k,geo,c,y)=>{const m=mesh(geo,c,0,y,0,head);m.visible=false;(hats[k]??=[]).push(m)};
   hat('hard',new T.SphereGeometry(6.9,14,8,0,2*Math.PI,0,Math.PI/2),0xf2b705,2.5);
   hat('chef',new T.CylinderGeometry(5.5,4,9,12),0xffffff,9.5);
   hat('straw',new T.CylinderGeometry(11,11,1,18),0xd9b25f,5);hat('straw',new T.CylinderGeometry(4.5,5.5,4,12),0xd9b25f,7);
+  hat('beanie',new T.SphereGeometry(6.8,14,8,0,2*Math.PI,0,Math.PI/2.3),0xc1121f,2.4);hat('beanie',new T.SphereGeometry(1.8,8,8),0xffffff,9.6);
   hat('party',new T.ConeGeometry(4,11,10),0xe4572e,11);
   g.bike=new T.Group();g.add(g.bike);for(const z of[-7,7]){const w=mesh(new T.TorusGeometry(4.5,1,6,14),0x222222,0,5,z,g.bike);w.rotation.y=Math.PI/2}box(1.5,2,14,0x2e86ab,0,8,0,g.bike);box(8,1,1,0x222222,0,14,7,g.bike);g.bub.scale.set(120,38,1);return g;
 }
@@ -1464,6 +1555,15 @@ function outfit(n){
   if(kind(target)==='gym')return[0x222222];
   return[n.ban>S.t?0x808080:GROUPS[n.grp][2]];
 }
+function separate(){
+  const list=people.filter((g,i)=>g.visible&&!S.npcs[i]?.dead),sq=place('square'),fx=sq[0]+52-400,fz=sq[1]+37-350;
+  for(let pass=0;pass<2;pass++)for(let i=0;i<list.length;i++){
+    const a=list[i].position;
+    for(let j=i+1;j<list.length;j++){const b=list[j].position;let dx=b.x-a.x,dz=b.z-a.z;const d=Math.hypot(dx,dz);
+      if(d<11&&Math.abs(a.y-b.y)<20){if(d<.1){dx=1;dz=0}const k=(11-d)/2/(d||1);a.x-=dx*k;a.z-=dz*k;b.x+=dx*k;b.z+=dz*k}}
+    const dx=a.x-fx,dz=a.z-fz,d=Math.hypot(dx,dz);if(d<36){const k=36/(d||1);a.x=fx+(d?dx*k:36);a.z=fz+dz*k}
+  }
+}
 function hike(g,n){
   g.pack.visible=false;const t=n.path.length?n.target:n.at,k=kind(t);if(!['mount','woods','picnic','fair'].includes(k))return;
   g.pack.visible=k==='mount'||k==='woods';if(n.path.length||!marks)return;
@@ -1472,11 +1572,14 @@ function hike(g,n){
   else if(k==='woods'){g.position.x+=Math.sin(a*.6)*26;g.position.z+=Math.cos(a*.45)*34;g.rotation.y=a*.6}
   else if(k==='picnic'){g.fig.position.y=-4.5;g.legs.forEach(l=>l.rotation.x=-1.5)}
 }
+const climate=()=>S.w>1?'rain':temperature()>=29?'hot':temperature()<=21?'cold':'mild';
 function pose(g,n){
   const m=mood(n),walk=n.path.length&&!n.wait,t=performance.now()/110+n.id,lie=m==='sleep';
   g.face.material=faceMat(m,isF(n));
   g.skin.material.color.set(m==='sick'?0xc3cf8f:m==='angry'?0xf09070:0xf1c27d);
-  const[col,hatType]=outfit(n);g.body.material.color.set(col);
+  let[col,hatType]=outfit(n);const c=climate(),ready=n.prep!==false,inUniform=UNIFORM[n.job]&&col===UNIFORM[n.job][0];
+  if(ready&&!inUniform&&hatType!=='party'){if(c==='hot'){col=[0xfff3b0,0xaee2ff,0xffc6d9,0xcaffbf][n.id%4];hatType='straw'}else if(c==='cold'){col=[0x5c4033,0x1f3a5f,0x6b2737,0x35524a][n.id%4];hatType='beanie'}else if(c==='rain')col=[0xffd60a,0x00b4d8,0xff6b6b][n.id%3]}
+  g.umbrella.visible=ready&&c==='rain'&&!lie;g.scarf.visible=ready&&c==='cold'&&!lie;g.body.material.color.set(col);
   for(const k in g.hats)g.hats[k].forEach(h=>h.visible=k===hatType&&!lie);
   g.hat.visible=!hatType&&n.money>=250;g.apron.visible=!!n.biz;
   const weak=m==='tired'||m==='sick'||m==='sad';
@@ -1502,7 +1605,7 @@ function draw(){
     if(inn)(inside[n.at]||(inside[n.at]=[])).push((n===me()?'★':'')+n.name+(n.sick?'🤒':'')+(night()&&n.at===n.home?'💤':''));
     let ox=0,oz=0,ride=false;
     if(n.path.length&&onGrid(n.x,n.y)&&onGrid(...n.path[0])){const[px,py]=n.path[0],hz=Math.abs(px-n.x)>Math.abs(py-n.y);ride=Math.abs(px-n.x)+Math.abs(py-n.y)>60&&n.money>120&&n.id%3===0;
-      const off=ride?7:19;if(hz)oz=(px>n.x?off:-off);else ox=(py>n.y?-off:off)}
+      const off=ride?6:14;if(hz)oz=(px>n.x?off:-off);else ox=(py>n.y?-off:off)}
     else if(n.trip){ox=30+(n.id%5)*5-10;oz=20}
     else if(n.path.length)ride=false;
     g.position.set(n.x-400+ox,0,n.y-350+oz);g.ring.visible=n===me();pose(g,n);g.bike.visible=ride;if(n.path.length)detour(g);hike(g,n);g.fig.position.y+=ride?4:0;
@@ -1518,6 +1621,7 @@ function draw(){
     const c=seen[par.id]=(seen[par.id]||0)+1;g.visible=true;const q=people[par.id]?.position;g.position.set((q?q.x:par.x-400)+c*7,0,(q?q.z:par.y-350)+4);g.fig.scale.setScalar(.28+Math.min(18,age(k))*.02);g.bike.visible=false;
   }
   for(const name in kidFigs)if(!S.kids.some(k=>k.name===name))kidFigs[name].visible=false;
+  separate();
   people.slice(S.npcs.length).forEach(g=>g.visible=false);
   for(const k in builds){const a=inside[k]||[];builds[k].who.forEach((w,i)=>{const t=a.slice(i*3,i*3+3).join(', ')+(i===2&&a.length>9?' +'+(a.length-9):'');w.visible=!!t;if(t)w.material=label(t)})}
   const h=S.t/60%24,day=Math.max(0,Math.min(1,Math.sin((h-5)/15*Math.PI)*2)),wx=S.w||0;
