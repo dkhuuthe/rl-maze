@@ -59,6 +59,7 @@ body{overscroll-behavior:none}#stage{touch-action:none}
   <section><h2>Học tăng cường</h2><canvas id="chart" width="300" height="70"></canvas><div id="avg"></div><button id="trainBtn">⚡ Huấn luyện nhanh 30 ngày</button></section>
   <section><h2>Ngoài thành phố</h2><div id="away"></div></section>
   <section><div id="fam"></div></section>
+  <section><div id="mind"></div><button id="babyBtn">👶 Sinh thử một em bé</button><button id="growBtn">🎓 Cho bé lớn nhất trưởng thành</button></section>
   <section><h2>Cư dân</h2><div id="people"></div></section>
   <section><div id="info"></div><div id="acts"></div></section>
   <section><div id="gov"></div><button id="voteBtn">🗳️ Bầu cử ngay</button></section>
@@ -206,7 +207,9 @@ function grow(k){
   const n=S.npcs.at(-1),ps=k.p.map(i=>S.npcs[i]).filter(x=>!x.dead);
   n.name=k.name;n.f=k.f??FEMALE.includes(k.name.split(' ')[0]);n.born=k.born;n.parents=k.p;n.money=30;n.skill=10+rnd(20);
   if(ps.length){n.home=ps[0].home;[n.x,n.y]=spot(n,n.home);n.at=n.plan=n.home}
-  ps.forEach(x=>S.bond[key(x.id,n.id)]=75);say(`🎓 ${n.name} đã trưởng thành và đi làm ${n.job}.`);
+  ps.forEach(x=>S.bond[key(x.id,n.id)]=75);n.brain=k.brain||newBrain();const sk=n.brain.sk;n.skill=Math.min(60,10+sk.work*.5);
+  const dream=Object.entries(n.brain.job).sort((a,b)=>b[1]-a[1])[0]?.[0];if(dream&&dream!=='Nghỉ hưu'&&JOBS[dream]&&quota(dream)>0)apply(n,dream);
+  say(`🎓 ${n.name} đã trưởng thành và đi làm ${n.job}.`);
 }
 function demography(){
   lifeInit();
@@ -327,13 +330,14 @@ function decideRequests(){
 function weatherHealth(){
   const c=S.rain?'rain':temperature()>=29?'hot':temperature()<=21?'cold':'mild';
   for(const n of living()){
-    n.prep=Math.random()<(n.money>30?.9:.55)-(n.trait==='mơ mộng'?.15:0);
+    n.prep=Math.random()<(n.brain?.sk?.4+n.brain.sk.survive*.006:(n.money>30?.9:.55)-(n.trait==='mơ mộng'?.15:0));
     if(c==='mild'||n.away)continue;
     if(n.prep){if(n.money>=1&&Math.random()<.1)n.money-=1}
     else{n.hp=Math.max(0,(n.hp??90)-4);feel(n,3,6);if(Math.random()<.07){fallIll(n);say(`${c==='rain'?'☔':c==='cold'?'🥶':'🥵'} ${n.name} không mặc đồ hợp thời tiết.`)}}
   }
 }
 function city(){
+  for(const x of[...living(),...(S.kids||[])])if(x.brain?.hist){x.brain.hist.push(Math.round(x.brain.acc*100));if(x.brain.hist.length>60)x.brain.hist.shift()}
   weatherHealth();
   demography();petCare();housing();
   (S.kpi??=[]).push(measure());if(S.kpi.length>90)S.kpi.shift();
@@ -672,7 +676,13 @@ function learn(n){
   const best=Math.max(...row);
   const hint=(S.ai??true)?[(100-n.energy)/40+(night()?3:0),workTime()?(n.money<60?2.5:1.5):-2,(100-n.social)/90-(n.money<10?2:0),(100-n.social)/60,(100-n.fun)/45]:[0,0,0,0,0];
   const total=row.map((v,i)=>v+hint[i]),top=Math.max(...total);
-  const a=Math.random()<eps(n)?rnd(5):pick([0,1,2,3,4].filter(i=>total[i]===top));
+  let a=Math.random()<eps(n)?rnd(5):pick([0,1,2,3,4].filter(i=>total[i]===top));
+  if(n.brain){
+    if(n.bx&&n.s!==null)trainNet(n.brain,n.bx,n.a,.04*Math.max(-1,Math.min(1,(well(n)-65)/30+valence(n))));
+    n.bx=features(n,seenBy(n.x,n.y,n));
+    const v=forward(n.brain,n.bx).p.map((p,i)=>Math.log(p+.01)+row[i]*.4+hint[i]*.6),mx=Math.max(...v),e=v.map(q=>Math.exp(q-mx));
+    let r=Math.random()*e.reduce((t,q)=>t+q);a=0;while(a<4&&(r-=e[a])>0)a++;
+  }
   const same=n.s!==null&&a===n.a;n.s=st;n.a=a;
   if(!same){const k=target(n,a);if(k!==n.plan)go(n,k)}
 }
@@ -816,6 +826,54 @@ function ride(n){
   [n.x,n.y]=posAt(l,b.d);
   if(b.dwell>0&&b.at===t.to){const d=t.dest;[n.x,n.y]=l.stops[t.to];go(n,d,false,true)}
 }
+// bo nao the he moi: mang no-ron 18-10-5, hoc bat chuoc tu nhung gi nhin/nghe thay, sau do tu dieu chinh
+const NI=18,NH=10,NO=5,SKILLS=[['move','🚶 Đi lại'],['work','🛠️ Làm việc'],['live','🏠 Sinh hoạt'],['survive','🩹 Sinh tồn']];
+const rand_=(n)=>[...Array(n)].map(()=>+(Math.random()*.6-.3).toFixed(3));
+const newBrain=()=>({W1:rand_(NH*(NI+1)),W2:rand_(NO*(NH+1)),obs:0,acc:.2,sk:{move:0,work:0,live:0,survive:0},job:{},par:0,hist:[],seen:''});
+function forward(b,x){
+  const h=[...Array(NH)].map((_,j)=>{let v=b.W1[j*(NI+1)+NI];for(let i=0;i<NI;i++)v+=b.W1[j*(NI+1)+i]*x[i];return Math.tanh(v)});
+  const z=[...Array(NO)].map((_,k)=>{let v=b.W2[k*(NH+1)+NH];for(let j=0;j<NH;j++)v+=b.W2[k*(NH+1)+j]*h[j];return v});
+  const top=Math.max(...z),e=z.map(v=>Math.exp(v-top)),sum=e.reduce((a,c)=>a+c);return{h,p:e.map(v=>v/sum)};
+}
+function trainNet(b,x,a,lr){
+  const{h,p}=forward(b,x),dz=p.map((v,k)=>(k===a)-v),dh=h.map((v,j)=>dz.reduce((t,d,k)=>t+d*b.W2[k*(NH+1)+j],0)*(1-v*v));
+  const upd=(W,i,g)=>W[i]=+Math.max(-4,Math.min(4,W[i]+lr*g)).toFixed(4);
+  dz.forEach((d,k)=>{h.forEach((v,j)=>upd(b.W2,k*(NH+1)+j,d*v));upd(b.W2,k*(NH+1)+NH,d)});
+  dh.forEach((d,j)=>{x.forEach((v,i)=>upd(b.W1,j*(NI+1)+i,d*v));upd(b.W1,j*(NI+1)+NI,d)});
+}
+function actOf(d){
+  const k=d.path.length?d.target:d.at;if(!k)return 4;
+  if(k===d.home)return 0;if(k===workplace(d)&&workTime())return 1;
+  if(k==='cafe'||k[0]==='q')return 2;if(/^[hzt]\d/.test(k))return 3;return 4;
+}
+const seenBy=(x,y,self,r=150)=>S.npcs.filter(m=>m!==self&&!m.dead&&!m.away&&Math.hypot(m.x-x,m.y-y)<r);
+const heardBy=(x,y)=>(S.convs||[]).some(c=>Math.hypot(S.npcs[c.a].x-x,S.npcs[c.a].y-y)<80);
+function features(n,see){
+  const h=hour(),f=[0,0,0,0,0];see.forEach(m=>f[actOf(m)]++);
+  return[n.energy/100,n.fun/100,n.social/100,Math.min(200,n.money)/200,Math.sin(h/24*6.283),Math.cos(h/24*6.283),+workTime(),+!!S.rain,(temperature()-24)/10,+!!n.sick,+night(),
+    Math.min(8,see.length)/8,...f.map(v=>v/(see.length||1)),+heardBy(n.x,n.y)];
+}
+function observe(b,x,y,self,parents,rate){
+  const near=seenBy(x,y,self),demos=[...new Set([...parents.filter(m=>!m.away&&!m.dead&&Math.hypot(m.x-x,m.y-y)<220),...near.sort(()=>Math.random()-.5)])].slice(0,4);
+  b.seen=demos.map(m=>m.name).join(', ')+(heardBy(x,y)?' · nghe thấy trò chuyện':'');
+  for(const d of demos){
+    const mine=parents.includes(d),a=actOf(d),in_=features(d,seenBy(d.x,d.y,d)),guess=forward(b,in_).p;
+    b.acc=b.acc*.97+.03*(guess.indexOf(Math.max(...guess))===a);
+    trainNet(b,in_,a,rate*(mine?2:1)*(.4+well(d)/100));b.obs++;if(mine)b.par++;
+    const k=b.sk,up=(t,v)=>k[t]=Math.min(100,k[t]+v*(mine?2:1)*.2*(1-k[t]/125));
+    if(d.path.length)up('move',.3);
+    if(a===1&&!d.path.length){up('work',.35);b.job[d.job]=(b.job[d.job]||0)+1}
+    if(a!==1)up('live',.12);
+    if((d.prep!==false&&(S.rain||temperature()>=29||temperature()<=21))||kind(d.at)==='clinic')up('survive',.5);else if(d.money>50)up('survive',.06);
+  }
+}
+function brainTick(){
+  if(S.t%30===0)for(const k of S.kids||[]){
+    k.brain??=newBrain();const ps=k.p.map(i=>S.npcs[i]).filter(m=>!m.dead),g=ps.find(m=>!m.away)||ps[0];
+    if(!night()){const at=g&&!g.away?g:null,h=at||place(k.p.length?S.npcs[k.p[0]].home:'h0');observe(k.brain,at?at.x:h[0]+52,at?at.y:h[1]+100,null,ps,.03)}
+  }
+  if(S.t%120===7&&!night())for(const n of living())if(n.brain&&!n.away)observe(n.brain,n.x,n.y,n,n.parents.map(i=>S.npcs[i]),.008);
+}
 function tick(){
   busTick();
   S.t++;
@@ -834,7 +892,7 @@ function tick(){
     n.energy=clamp(n.energy-.04);n.fun=clamp(n.fun-.025);n.social=clamp(n.social-.025);n.money=Math.max(0,n.money-.015);
     if(n.path.length){
       const[tx,ty]=n.path[0],d=Math.hypot(tx-n.x,ty-n.y);
-      const sp=onGrid(n.x,n.y)&&onGrid(tx,ty)?speedOf():d<80?8:16,hold=redStop(n.x,n.y,tx,ty,sp);
+      const sp=(n.brain?.sk?.8+n.brain.sk.move*.004:1)*(onGrid(n.x,n.y)&&onGrid(tx,ty)?speedOf():d<80?8:16),hold=redStop(n.x,n.y,tx,ty,sp);
       if(hold){[n.x,n.y]=hold;n.wait=true;continue}n.wait=false;
       if(d<=sp){n.x=tx;n.y=ty;n.path.shift();if(!n.path.length&&!n.trip){n.at=n.target;n.arr=S.t;arrive(n)}}
       else{n.x+=(tx-n.x)/d*sp;n.y+=(ty-n.y)/d*sp}
@@ -849,7 +907,7 @@ function tick(){
     else if(n.at==='square'||EXTRA[kind(n.at)]){n.fun=clamp(n.fun+.25);if(n.at==='gym')n.energy=clamp(n.energy+.07)}
   }
   if(S.t%20===0)socialize();
-  converse();
+  converse();brainTick();
 }
 const PLACE_TALK={shelter:['Mấy bé ở đây đáng yêu quá!','Mình vừa góp chút tiền nuôi chúng.'],fair:['Đi đu quay không?','Đi chứ, ngắm sông từ trên cao!'],mount:['Sắp lên tới đỉnh chưa?','Cố thêm chút, cảnh đẹp lắm!'],woods:['Nghe tiếng chim hót chưa?','Không khí trong rừng dễ chịu thật.'],picnic:['Mình có mang bánh, ăn không?','Cho mình một cái với!'],cafe:['Cà phê ở đây thơm thật.','Ừ, mình hay ghé để thư giãn.'],park:['Cây xanh mát quá nhỉ?','Đi dạo ở đây dễ chịu hẳn.'],gym:['Hôm nay tập mấy hiệp rồi?','Mới hai thôi, mệt phết!'],library:['Cậu đang đọc cuốn gì thế?','Một cuốn tiểu thuyết, hay lắm.'],square:['Quảng trường hôm nay đông vui ghê.','Ra hóng gió là đúng bài.'],cinema:['Phim này nghe nói hay lắm.','Vậy xem xong bàn tiếp nhé.'],market:['Rau hôm nay tươi quá.','Hàng từ trang trại mình đấy.'],clinic:['Bạn cũng đến khám à?','Ừ, kiểm tra cho yên tâm.'],school:['Lớp hôm nay thế nào?','Bọn trẻ hiếu động lắm!'],farm:['Vụ này có vẻ được mùa.','Trời thuận là mừng rồi.'],plant:['Đơn hàng xuất đi nhiều ghê.','Làm không ngơi tay luôn.'],office:['Dự án của cậu xong chưa?','Sắp rồi, còn chút nữa.']};
 function topics(a,b,bad){
@@ -1100,7 +1158,29 @@ function infra(){
   $('infra').innerHTML=`<h2>Hạ tầng, môi trường và bảo trì</h2>`+Object.keys(INFRA).map(k=>`<div>${INFRA[k][0]}: <b>${lv(k)}/${INFRA[k][2]}</b> · giá tiếp theo $${PROJECTS[k][1]} · bảo trì khoảng $${Math.round(INFRA[k][3]*.45)}/ngày mỗi cái</div>`).join('')
   +`<p>🚌 ${lv('bus')} tuyến, ${S.fleet??2} xe mỗi tuyến · vận hành $${lv('bus')*(S.fleet??2)*CAR_COST}/ngày · vé hôm qua $${(l.fare||0)|0} · quỹ xe buýt $${(S.busFund||0)|0}<br>🐾 ${shelters()} trại nhận nuôi · quỹ quyên góp $${(S.shelterFund||0)|0} · ${living().filter(n=>n.pet).length} người có thú</p><p>🔧 Phí bảo trì dự tính <b>$${upkeep()}</b>/ngày, hôm qua trả $${(l.upkeep||0)|0}.<br>Tình trạng công trình: <b style="color:${c<50?'#e4572e':'#3fae7a'}">${c|0}%</b><br>🌡️ ${temperature()}°C · chỉ số xanh ${green()} (giảm bão, giữ ẩm, hạ nhiệt)</p>`;
 }
+function mind(){
+  const n=me(),bar=(t,v,c)=>`<div>${t}: <b>${v|0}</b><div style="height:6px;border-radius:3px;background:#8884"><div style="height:6px;border-radius:3px;background:${c};width:${Math.min(100,v)}%"></div></div></div>`;
+  const kids=(S.kids||[]).map(k=>`<div>👶 <b>${k.name}</b> (${age(k)} tuổi): ${k.brain?`quan sát ${k.brain.obs} lần, bắt chước đúng ${Math.round(k.brain.acc*100)}%<br><small>Đang nhìn: ${k.brain.seen||'chưa ai'} · ${SKILLS.map(([i,l])=>l.split(' ')[0]+(k.brain.sk[i]|0)).join(' ')}</small>`:'chưa bắt đầu quan sát'}</div>`).join('')||'<small>Chưa có em bé nào.</small>';
+  let own='<small>Người đang chọn thuộc thế hệ đầu, học bằng Q-learning. Chọn cư dân có dấu 🧠 để xem bộ não.</small>';
+  const b=n.brain;
+  if(b){
+    const h=b.hist,p=!VIEW&&b.W1?forward(b,features(n,seenBy(n.x,n.y,n))).p:[];
+    own=`<b>${n.name}</b> · đã quan sát ${b.obs} lần (${b.par} lần từ cha mẹ), bắt chước đúng ${Math.round(b.acc*100)}%<br><small>Vừa nhìn thấy: ${b.seen||'không ai'}</small>`
+    +SKILLS.map(([i,l])=>bar(l,b.sk[i],'#2e86ab')).join('')
+    +(p.length?'<p style="margin:6px 0 0">Não đang muốn:</p>'+p.map((v,i)=>bar(ACTS[i],v*100,'#f2b705')).join(''):'')
+    +`<svg viewBox="0 0 280 62" width="100%"><polyline fill="none" stroke="#3fae7a" stroke-width="2" points="${h.map((v,i)=>[i*280/Math.max(1,h.length-1),60-v*.6])}"/></svg><small>Độ bắt chước đúng theo ngày</small>`;
+  }
+  $('mind').innerHTML=`<h2>🧠 Bộ não thế hệ mới</h2>${own}<h2 style="margin-top:8px">Trẻ đang học</h2>${kids}`;
+}
+$('babyBtn').onclick=()=>{
+  const ad=living().filter(n=>!n.away&&age(n)>=18&&age(n)<=48),a=ad.find(n=>n.spouse!==null&&!S.npcs[n.spouse].dead)||pick(ad.filter(n=>isF(n)));
+  const b=a&&(a.spouse!==null?S.npcs[a.spouse]:pick(ad.filter(n=>isF(n)!==isF(a))));
+  if(b){addKid(a,b);S.kids.at(-1).brain=newBrain();panel();save()}
+};
+$('growBtn').onclick=()=>{const k=[...(S.kids||[])].sort((a,b)=>a.born-b.born)[0];if(k){k.born=today()-18*YEAR;k.brain??=newBrain();grow(k);sel=S.npcs.length-1;list();panel();save()}};
+let vision;
 function panel(){
+  mind();
   lifeInit();infra();
   lifeInit();family();
   advisor();
@@ -1649,7 +1729,7 @@ function draw(){
     else if(n.path.length)ride=false;
     g.position.set(n.x-400+ox,0,n.y-350+oz);g.ring.visible=n===me();pose(g,n);g.bike.visible=ride;if(n.path.length)detour(g);hike(g,n);g.fig.position.y+=ride?4:0;
     const z=Math.max(.22,Math.min(1,(focus?near:dist)/650));g.tag.scale.set(96*z,18*z,1);g.bub.scale.set(120*z,38*z,1);g.tag.position.y=22+4*z;g.bub.position.y=24+26*z;
-    g.tag.material=label(n.name+(n.sick?' 🤒':'')+(n.biz?' 🏪':''));
+    g.tag.material=label((n.brain?'🧠 ':'')+n.name+(n.sick?' 🤒':'')+(n.biz?' 🏪':''));
     const b=n.say||(n.at===n.home&&night()?'💤':'');g.bub.visible=!!b;if(b)g.bub.material=bubble(b);
   });
   const seen={};
@@ -1661,6 +1741,8 @@ function draw(){
   }
   for(const name in kidFigs)if(!S.kids.some(k=>k.name===name))kidFigs[name].visible=false;
   separate();
+  if(!vision){vision=new T.Mesh(new T.CircleGeometry(150,48),new T.MeshBasicMaterial({color:0x3aa0ff,transparent:true,opacity:.14,depthWrite:false}));vision.rotation.x=-Math.PI/2;scene.add(vision)}
+  {const m=me();vision.visible=!!m.brain&&!m.away;vision.position.set(m.x-400,4,m.y-350)}
   people.slice(S.npcs.length).forEach(g=>g.visible=false);
   for(const k in builds){const a=inside[k]||[];builds[k].who.forEach((w,i)=>{const t=a.slice(i*3,i*3+3).join(', ')+(i===2&&a.length>9?' +'+(a.length-9):'');w.visible=!!t;if(t)w.material=label(t)})}
   const h=S.t/60%24,day=Math.max(0,Math.min(1,Math.sin((h-5)/15*Math.PI)*2)),wx=S.w||0;
@@ -1742,7 +1824,7 @@ $('shareBtn').onclick=()=>{
 };
 setInterval(()=>{
   if(!conns.size)return;
-  const data=JSON.stringify({...S,ev:null,log:S.log.slice(0,20),wq:{},npcs:S.npcs.map(n=>({...n,q:{},row:n.q[n.s]}))});
+  const data=JSON.stringify({...S,ev:null,log:S.log.slice(0,20),wq:{},kids:(S.kids||[]).map(k=>({...k,brain:k.brain&&{...k.brain,W1:0,W2:0}})),npcs:S.npcs.map(n=>({...n,q:{},row:n.q[n.s],bx:0,brain:n.brain&&{...n.brain,W1:0,W2:0}}))});
   conns.forEach(c=>{if(c.open)c.send(data)});
 },250);
 $('trainBtn').onclick=()=>{
@@ -1751,7 +1833,7 @@ $('trainBtn').onclick=()=>{
 };
 list();drawEvent();panel();$('speed').children[2].classList.add('on');speed=6;
 if(VIEW){
-  ['speed','event','acts','voteBtn','aiBtn','aiRun','aiApply','cityBox','trainBtn','shareBtn'].forEach(i=>$(i).style.display='none');
+  ['speed','event','acts','babyBtn','growBtn','voteBtn','aiBtn','aiRun','aiApply','cityBox','trainBtn','shareBtn'].forEach(i=>$(i).style.display='none');
   $('net').textContent='Đang kết nối tới thành phố…';
   if(window.Peer){
     const peer=new Peer();
@@ -1770,7 +1852,7 @@ setInterval(()=>{
 (function loop(){draw();requestAnimationFrame(loop)})();
 setInterval(save,5000);
 const box_=id=>$(id).closest('section');
-const TABS=[['👤 Cư dân',['people','info','fam','away']],['🏙️ Thành phố',['cityBox','reqs','shareBtn']],['🏛️ Hội đồng',['gov','aiOut','chart']],['💰 Kinh tế',['infra','prod','facs']],['🕸️ Quan hệ',['web']],['💬 Nhật ký',['chat','log']]];
+const TABS=[['👤 Cư dân',['people','info','mind','fam','away']],['🏙️ Thành phố',['cityBox','reqs','shareBtn']],['🏛️ Hội đồng',['gov','aiOut','chart']],['💰 Kinh tế',['infra','prod','facs']],['🕸️ Quan hệ',['web']],['💬 Nhật ký',['chat','log']]];
 const hud=document.createElement('div'),tools=document.createElement('div'),dock=document.createElement('div'),tabs=document.createElement('div'),panes=document.createElement('div'),chatBox=document.createElement('section');
 hud.id='hud';tools.id='tools';dock.id='dock';tabs.id='tabs';panes.id='panes';chatBox.innerHTML='<h2>Trò chuyện</h2><div id="chat"></div>';
 const main=document.querySelector('main'),stage=$('stage');stage.append(hud,tools);hud.append($('stat'),$('speed'));tools.append($('focusBtn'),$('homeBtn'),$('modeBtn'),$('fullBtn'));$('focusBtn').textContent='🔍';$('homeBtn').textContent='🏙️';
