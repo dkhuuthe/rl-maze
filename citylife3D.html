@@ -1511,6 +1511,40 @@ function showTab(i){pages.forEach((p,j)=>{p.hidden=i!==j;tabs.children[j].classL
 function chatPanel(){$('chat').textContent='';(S.chat||[]).forEach(t=>{const d=document.createElement('div');d.textContent=t;$('chat').append(d)})}
 setInterval(chatPanel,1500);showTab(0);
 
+// huong dan su dung
+document.head.insertAdjacentHTML('beforeend',`<style>.spot{outline:3px solid #f2b705!important;outline-offset:-3px}
+#guide{position:fixed;z-index:20;left:8px;right:8px;bottom:8px;max-width:440px;margin:auto;background:var(--card);color:var(--ink);border:2px solid var(--go);border-radius:12px;padding:10px 12px;box-shadow:0 6px 24px #0005}
+#guide.top{bottom:auto;top:8px}.hint{margin:0 0 8px;padding:6px 8px;border-left:4px solid var(--go);background:var(--card);font-size:13px}</style>`);
+const HINTS=['Bấm tên một cư dân để xem biểu đồ, gia đình và ra quyết định cho riêng người đó.','Xây công trình, mở khu mới, chỉnh thuế, phúc lợi, giờ làm và thời tiết. Bấm Chia sẻ để người khác xem trực tiếp.','Xem hội đồng, bầu cử và cố vấn AI. Tắt “Hội đồng tự quyết” nếu bạn muốn tự duyệt đề xuất.','Theo dõi ngân sách, bảo trì, sản xuất và quỹ từng cơ sở.','Mỗi chấm là một cư dân. Bấm vào chấm để làm nổi bật quan hệ của người đó.','Xem lại lời trò chuyện và các sự kiện đã xảy ra.'];
+pages.forEach((pg,i)=>pg.insertAdjacentHTML('afterbegin',`<p class="hint">💡 ${HINTS[i]}</p>`));
+const TITLES={focusBtn:'Nhìn gần người đang chọn',homeBtn:'Về trung tâm thành phố',modeBtn:'Một ngón hoặc chuột trái: xoay (🔄) hay di chuyển (✋)',fullBtn:'Bản đồ toàn màn hình, bấm lại để hiện bảng'};
+for(const id in TITLES){$(id).title=TITLES[id];$(id).setAttribute('aria-label',TITLES[id])}
+const helpBtn=document.createElement('button');helpBtn.id='helpBtn';helpBtn.textContent='❓';helpBtn.title='Hướng dẫn';helpBtn.setAttribute('aria-label','Hướng dẫn');tools.append(helpBtn);
+const STEPS=[
+  [null,'👋 Chào mừng đến Phố Nhỏ','Cư dân tự sống, làm việc và kết bạn. Bạn quan sát và đưa ra quyết định. Phần hướng dẫn ngắn này mất khoảng một phút.'],
+  ['map','🖐️ Di chuyển và xoay','Chuột: kéo trái hoặc phải, lăn để phóng. Cảm ứng: một ngón theo chế độ 🔄/✋, hai ngón để kéo, chụm và vặn. Nhấp hoặc chạm đúp để tới gần. Bấm vào một người để chọn.'],
+  ['tools','🧭 Nút góc phải','🔍 theo sát người đang chọn. 🏙️ về trung tâm. 🔄/✋ đổi thao tác một ngón (hoặc chuột trái). ⛶ toàn màn hình. ❓ mở lại hướng dẫn.'],
+  ['hud','⏱️ Thời gian và trạng thái','Thanh trên cùng cho biết ngày, giờ, thời tiết, ngân sách và dân số. Bên dưới là nút dừng và đổi tốc độ.'],
+  ['tabs','📋 Bảng điều khiển','Sáu tab: Cư dân, Thành phố, Hội đồng, Kinh tế, Quan hệ, Nhật ký. Mỗi tab có một dòng 💡 giải thích.'],
+  ['tabs','🔔 Khi có sự kiện','Thỉnh thoảng một khung viền vàng hiện ngay dưới các tab để bạn chọn cách giải quyết.'],
+];
+let step=0,card=null;
+function endGuide(){card?.remove();card=null;document.querySelectorAll('.spot').forEach(e=>e.classList.remove('spot'));try{localStorage.setItem('phonho_guide','1')}catch(e){}}
+function showStep(){
+  document.querySelectorAll('.spot').forEach(e=>e.classList.remove('spot'));
+  const[id,title,text]=STEPS[step];
+  if(id){main.classList.remove('full');$(id).classList.add('spot')}
+  card.className=id==='tabs'?'top':'';
+  card.innerHTML=`<b>${title}</b><p style="margin:6px 0">${text}</p><small>${step+1}/${STEPS.length}</small> `;
+  const add=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;card.append(b)};
+  if(step)add('‹ Trước',()=>{step--;showStep()});
+  add(step<STEPS.length-1?'Tiếp ›':'Bắt đầu',()=>{if(++step<STEPS.length)showStep();else endGuide()});
+  add('Bỏ qua',endGuide);
+}
+function startGuide(){endGuide();step=0;card=document.createElement('div');card.id='guide';card.setAttribute('role','dialog');document.body.append(card);showStep()}
+helpBtn.onclick=startGuide;
+let seen=false;try{seen=!!localStorage.getItem('phonho_guide')}catch(e){}
+if(!seen)startGuide();
 </script>
 </body>
 </html>
