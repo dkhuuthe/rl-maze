@@ -174,6 +174,11 @@ function shelterCare(){
   const cost=3*shelters(),own=Math.min(cost,S.shelterFund||0);S.shelterFund=(S.shelterFund||0)-own;S.fund-=Math.min(cost-own,Math.max(0,S.fund));
   for(const n of living())if(!n.pet&&!n.away&&!n.sick&&n.money>=20&&Math.random()<(n.social<50?.1:.04)){n.wantPet=true;go(n,'j'+n.id%shelters(),true);n.lock=S.t+300}
 }
+const genOf=n=>n.gen??(n.parents?.length?2:1);
+function career(n){
+  const b=n.brain,seen=Object.entries(b.job).sort((x,y)=>y[1]-x[1]).map(e=>e[0]),folks=n.parents.map(i=>S.npcs[i].job);
+  for(const j of[...seen.slice(0,2),...folks])if(JOBS[j]&&j!=='Nghỉ hưu'&&quota(j)>0&&(n.job===j||apply(n,j)))return;
+}
 function lifeInit(){
   renameAll();
   if(!S.units){S.units=[];newUnits(6)}
@@ -208,7 +213,7 @@ function grow(k){
   n.name=k.name;n.f=k.f??FEMALE.includes(k.name.split(' ')[0]);n.born=k.born;n.parents=k.p;n.money=30;n.skill=10+rnd(20);
   if(ps.length){n.home=ps[0].home;[n.x,n.y]=spot(n,n.home);n.at=n.plan=n.home}
   ps.forEach(x=>S.bond[key(x.id,n.id)]=75);n.brain=k.brain||newBrain();const sk=n.brain.sk;n.skill=Math.min(60,10+sk.work*.5);
-  const dream=Object.entries(n.brain.job).sort((a,b)=>b[1]-a[1])[0]?.[0];if(dream&&dream!=='Nghỉ hưu'&&JOBS[dream]&&quota(dream)>0)apply(n,dream);
+  n.gen=1+Math.max(...k.p.map(i=>genOf(S.npcs[i])));n.job='Công nhân';career(n);
   say(`🎓 ${n.name} đã trưởng thành và đi làm ${n.job}.`);
 }
 function demography(){
@@ -225,9 +230,10 @@ function demography(){
       continue;
     }
     n.skill=Math.min(100,n.skill+1);
+    if(n.brain&&n.job==='Công nhân'&&!n.away&&Math.random()<.08)career(n);
     if(n.spouse===null&&n.love!==null){const o=S.npcs[n.love];if(!o.dead&&o.spouse===null&&bond(n.id,o.id)>=55&&Math.random()<.2){n.spouse=o.id;o.spouse=n.id;moveTo(o,n.home);say(`💍 ${n.name} và ${o.name} thành gia đình.`)}}
     const o=n.spouse!==null&&S.npcs[n.spouse];
-    if(o&&n.id<o.id&&a<=45&&age(o)<=50&&S.kids.filter(k=>k.p.includes(n.id)).length<3&&living().length+S.kids.length<capacity()+8&&Math.random()<.08)addKid(n,o);
+    if(o&&n.id<o.id&&a<=45&&age(o)<=50&&S.kids.filter(k=>k.p.includes(n.id)).length<3&&living().length+S.kids.length<capacity()+8&&Math.random()<.12)addKid(n,o);
     if(!n.away&&Math.random()<.03){const j=Object.keys(JOBS).filter(j=>JOBS[j][1]>JOBS[n.job][1]&&quota(j)>0);if(j.length)apply(n,pick(j))}
   }
   for(const j in JOBS){if(j==='Nghỉ hưu'||j==='Công nhân')continue;const l=holders(j).sort((a,b)=>merit(a)-merit(b));l.slice(0,Math.max(0,l.length-quota(j))).forEach(n=>{n.job='Công nhân';say(`📉 ${n.name} mất vị trí ${j} vì hết chỉ tiêu.`)})}
@@ -349,7 +355,7 @@ function city(){
   settle();hire();trade();maintain();busBudget();shelterCare();
   propose();
   for(const[t,c]of[['farm',150],['plant',350]])if((S[t]||0)<Math.min(6,Math.ceil(S.npcs.length/(t==='farm'?10:15)))&&S.fund>=c&&!S.req[t]){support(t,S.council.list.map(m=>m.id));say(`🙋 Đề xuất: ${PROJECTS[t][0]}.`)}
-  if(living().length<capacity()&&shortage()<5&&Math.random()<.4){newNPC();say(`🧳 ${S.npcs.at(-1).name} chuyển đến sinh sống.`)}
+  if(living().length+(S.kids?.length||0)<Math.max(12,capacity()*.4)&&Math.random()<.4){newNPC();say(`🧳 ${S.npcs.at(-1).name} chuyển đến sinh sống.`)}
 }
 let S,fast=false;
 const EMO=[['Vui','#f2b705'],['Buồn','#4a7bd0'],['Giận','#e4572e'],['Lo lắng','#8a4fbd'],['Cô đơn','#7d8f99'],['Bình yên','#3fae7a']];
@@ -1150,6 +1156,7 @@ function family(){
   const kids=[...S.kids.filter(k=>k.p.includes(n.id)).map(k=>`${k.name} (${age(k)})`),...l.filter(m=>m.parents.includes(n.id)).map(m=>`${m.name} (${age(m)})`)];
   const bar=(t,v,max,c)=>`<div>${t}: <b>${v}</b><div style="height:6px;border-radius:3px;background:#8884"><div style="height:6px;border-radius:3px;background:${c};width:${Math.min(100,v/(max||1)*100)}%"></div></div></div>`;
   $('fam').innerHTML=`<h2>${n.name}: ${age(n)} tuổi</h2>${bar('❤️ Sức khỏe',n.hp|0,100,'#e4572e')}${bar('🛠️ Tay nghề',n.skill|0,100,'#2e86ab')}Bạn đời: ${n.spouse!==null?nm(n.spouse):'chưa có'}<br>Con: ${kids.join(', ')||'chưa có'}<br>Cha mẹ: ${n.parents.map(nm).join(', ')||'không rõ'}<br>Thú cưng: ${n.pet?PETS[n.pet.type]+' '+n.pet.name:'chưa có'} (toàn phố: ${l.filter(m=>m.pet).length})
+  <h2 style="margin-top:8px">Thế hệ kế thừa</h2>${[...new Set(l.map(genOf))].sort().map(g=>bar(g===1?'Đời 1 (khởi tạo và nhập cư)':'Đời '+g,l.filter(m=>genOf(m)===g).length,l.length,g===1?'#8d99ae':'#f2b705')).join('')}<small>Bạn đang chọn: đời ${genOf(n)}</small>
   <h2 style="margin-top:8px">Dân số theo tuổi</h2>${[['Trẻ em',S.kids.length],['18–34',l.filter(m=>age(m)<35).length],['35–61',l.filter(m=>age(m)>=35&&age(m)<RETIRE).length],['Từ 62',l.filter(m=>age(m)>=RETIRE).length]].map(([t,v])=>bar(t,v,l.length,'#3fae7a')).join('')}<small>Đã sinh ${S.stat.born}, đã mất ${S.stat.died}. ${YEAR} ngày = 1 tuổi.</small>
   <h2 style="margin-top:8px">Chỉ tiêu nghề (đang làm / tối đa)</h2>${Object.keys(JOBS).filter(j=>j!=='Nghỉ hưu'&&quota(j)>0).map(j=>`<div>${j}: ${holders(j).length}${quota(j)<999?' / '+quota(j):''} · lương ${JOBS[j][1]}</div>`).join('')}`;
 }
