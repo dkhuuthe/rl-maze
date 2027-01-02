@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CityLife 3D 14.3 — Huấn luyện và khí hậu</title>
+<title>CityLife 3D 14.4 — Huấn luyện và khí hậu</title>
 
 <style>
 :root{--bg:#111f29;--card:#192b37;--ink:#e6edf0;--line:#344954;--accent:#70d2b3;--gold:#f6c66f;--go:#70d2b3;--muted:#9eb0b9;color-scheme:dark}
@@ -267,7 +267,7 @@ main.training11 #speed{pointer-events:none;opacity:.4}
 </style></head>
 <body>
 <main>
-<header id="topbar"><div class="brand"><div class="brand-mark">▥</div><div><strong>CityLife 3D · 14.3</strong><small>THÀNH PHỐ SỐNG</small></div></div>
+<header id="topbar"><div class="brand"><div class="brand-mark">▥</div><div><strong>CityLife 3D · 14.4</strong><small>THÀNH PHỐ SỐNG</small></div></div>
 <div class="top-metrics"><div class="top-metric"><small>THỜI GIAN</small><b id="hudClock">—</b></div><div class="top-metric"><small>NGÂN QUỸ</small><b id="hudFund">—</b></div><div class="top-metric"><small>CƯ DÂN</small><b id="hudPop">—</b></div><div class="top-metric wx"><small>THỜI TIẾT</small><b id="hudWx">—</b></div></div></header>
 <div id="stage"><div id="trainingOverlay11" hidden role="region" aria-label="Tiến độ huấn luyện NPC"><div class="train-card11"><div id="trainState11" class="train-state11">Đang huấn luyện · đồ họa đã dừng</div><h2>Huấn luyện NPC</h2><div class="train-head11"><strong id="trainPct11">0%</strong><span id="trainDays11">0 / 30 ngày</span></div><progress id="trainProgress11" max="43200" value="0" aria-label="Tiến độ huấn luyện"></progress><div class="train-detail11"><div><small>Thời gian mô phỏng</small><b id="trainClock11">—</b></div><div><small>Điều kiện khí hậu</small><b id="trainWx11">—</b></div><div><small>Tốc độ tính toán</small><b id="trainSpeed11">—</b></div></div><p>Đồ họa 3D/2D tạm dừng. NPC, giao thông, kinh tế và khí hậu vẫn được mô phỏng theo từng phút game.</p><button id="trainStop11" type="button">Dừng và giữ kết quả</button><small class="wx-sub11">Tự bật lại đồ họa khi hoàn tất hoặc dừng. Huấn luyện tạm ngưng khi ứng dụng ở nền.</small></div></div>
   <div id="stat"></div>
@@ -737,7 +737,112 @@ function elect(){
 let S,fast=false;
 ;
 // Developmental component of UnifiedNPCAI. No timers or renderer dependencies.
+// World coordinates for the court, entrance and activity stations.
+function esc144(t){const el=document.createElement('span');el.textContent=t;return el.innerHTML}
+const Leisure144=(()=>{
+ const supports=k=>!!k&&['park','eco','square'].includes(kind(k))
+ const names=['Nhảy dây','Tập bóng','Thể dục']
+ function point(k,x,z){const p=place(k);return [p[0]+52+x,p[1]+45+z]}
+ function stations(k){
+  const start=kind(k)==='square'?-25:-38
+  return [20,30].flatMap(z=>[0,1,2,3].map(i=>point(k,start+i*11,z)))
+ }
+ function reserve(n,k){
+  if(n.play144?.k===k)return n.play144
+  const busy=new Set(S.npcs.filter(p=>p!==n&&!p.dead&&!p.away&&p.play144?.k===k&&(p.at===k||p.target===k&&p.trip?.phase==='enter')).map(p=>p.play144.slot))
+  // Fill the row farthest from the entrance first.
+  const slot=[0,1,2,3,4,5,6,7].find(i=>!busy.has(i))
+  if(slot==null)return null
+  return n.play144={k,slot,activity:n.id%3}
+ }
+ function approach(n,k){
+  const r=reserve(n,k)
+  if(!r)return []
+  const q=stations(k)[r.slot],entry=point(k,0,36)
+  return [entry,[q[0],entry[1]],q]
+ }
+ function leave(n,k){
+  const z=point(k,0,36)[1],r=n.play144
+  delete n.play144
+  const aisle=r?.slot<4&&n.y<z-12?n.x+(r.slot===3?-5.5:5.5):n.x
+  return [[aisle,n.y],[aisle,z],[...point(k,0,36),null,'court'],streetAccess(k)]
+ }
+ function active(n){
+  const r=n.play144
+  return r&&r.k===n.at&&!n.trip&&!n.away&&!n.dead&&!n.sick&&!n.chatSession&&!n.petPending&&
+   !(workTime()&&workplace(n)===n.at)&&r.start!=null&&!r.path?.length
+ }
+ function idle(n){
+  const k=n.at
+  if(!supports(k)||n.trip||n.away||n.chatSession||n.petPending)return
+  const r=reserve(n,k)
+  if(!r){go(n,n.home,true);return}
+  const q=stations(k)[r.slot]
+  if(Math.hypot(n.x-q[0],n.y-q[1])>.4){
+   r.path??=approach(n,k)
+   n.localWalk=true
+   GroundNavigation.update(n,r.path,2.6,trafficActors())
+   if(!r.path.length)delete r.path
+   return
+  }
+  delete r.path;n.wait=false;n.heading=0
+  if(r.start==null)r.start=S.t
+  if(!active(n))return
+  if(S.t-r.start>=20){
+   Career124.event(n,names[r.activity],k,20,'completed')
+   r.activity=(r.activity+1)%3;r.start=S.t
+  }
+ }
+ function title(n){return active(n)?names[n.play144.activity]:null}
+ function animate(g,n,t,detail){
+  if(g.ball144)g.ball144.visible=false
+  if(g.rope144)g.rope144.visible=false
+  if(!active(n))return
+  const fig=detail?g.fig:g.lod,arms=detail?g.arms:g.lowArms,legs=detail?g.legs:g.lowLegs
+  const a=n.play144.activity,w=t*2.3,s=Math.sin(w),up=Math.max(0,Math.cos(w))
+  if(a===0){
+   fig.position.y=up*3
+   arms.forEach((b,i)=>b.rotation.set(-.48+s*.35,0,(i?1:-1)*.45))
+   if(detail){
+    if(!g.rope144){
+     const rope=new T.Mesh(new T.TorusGeometry(7,.16,4,24,Math.PI),new T.MeshBasicMaterial({color:0xffc346}))
+     rope.scale.x=.66;g.fig.add(rope);g.rope144=rope
+    }
+    g.rope144.visible=true;g.rope144.position.y=6;g.rope144.rotation.x=w+Math.PI
+   }
+  }else if(a===1){
+   if(!g.ball144){
+    g.ball144=new T.Mesh(new T.SphereGeometry(1.75,10,7),new T.MeshLambertMaterial({color:0xf57332}))
+    g.add(g.ball144)
+   }
+   g.ball144.visible=true;g.ball144.position.set(3,2.1+Math.abs(s)*5,3)
+   arms[1].rotation.x=-.3-Math.abs(s)*.95
+  }else{
+   fig.position.y=up*1.6
+   arms.forEach((b,i)=>b.rotation.z=(i?1:-1)*(1.45+1.3*s))
+   legs.forEach((b,i)=>b.rotation.z=(i?1:-1)*(.2+.18*s))
+  }
+ }
+ function court(g,k){
+  if(!supports(k))return
+  const x=kind(k)==='square'?-9:-22
+  box(39,.35,19,0x398b82,x,1.18,25,g)
+  for(const z of [16.5,33.5])box(37,.15,.42,0xffefc9,x,1.42,z,g)
+  for(const d of [-18.5,0,18.5])box(.42,.15,17,0xffefc9,x+d,1.42,25,g)
+  const ring=mesh(new T.RingGeometry(4,4.5,24),0xffefc9,x,1.53,25,g)
+  ring.rotation.x=-Math.PI/2
+ }
+ return {supports,stations,approach,leave,idle,title,animate,court,reserve}
+})()
+
 const Career124=(()=>{
+ function status144(n){
+  const d=n.life124,j=d?.application?.job??d?.training
+  if(j==null)return ''
+  const name=sky(n)?S.sky12.islands[j]?.name:j
+  const state=({APPLICATION_PENDING:'Đã ứng tuyển',INTERVIEWING:'Phỏng vấn',CITY_COURSE:'Thực hành',MENTORED:'Học với người hướng dẫn'})[d.status]||'Học nghề'
+  return state+' · '+name+' · '+(d.skills[key(n,j)]?.correct||0)+'/3 bài đúng'
+ }
  const none='Thất nghiệp',sky=n=>typeof n.id==='string',idle=n=>n.job==null||n.job===none
  Object.defineProperty(JOBS,none,{value:['home',0],enumerable:false})
  const push=(a,e,max=16)=>{a.push(e);if(a.length>max)a.shift()}
@@ -764,12 +869,15 @@ const Career124=(()=>{
   if(a<15||a>=RETIRE||!teacher||!site||teacher!==mentor(n,j)||!n.dev123.careers.some(c=>c.job===j))return false
   if(a<18&&(sky(n)||!n.follow7||n.follow7.guardian!==teacher.id||n.follow7.visible||['factory','farm'].includes(kind(site))))return false
   if(a>=18&&!present(n,site))return false
-  const m=data(teacher),s=skill(n,j)
-  if(m.booking?.until>S.t&&m.booking.id!==n.id)return false
-  if(!d.session||d.session.teacher!==teacher.id||d.session.site!==site||d.session.last!==S.t-1){
+  return practice(n,j,site,teacher,data(teacher))
+ }
+ function practice(n,j,site,teacher,m){
+  const d=data(n),s=skill(n,j)
+  if(m?.booking?.until>S.t&&m.booking.id!==n.id)return false
+  if(!d.session||d.session.job!==j||d.session.teacher!==teacher.id||d.session.site!==site||d.session.last!==S.t-1){
    if(d.session?.last===S.t)return false
    d.session={teacher:teacher.id,site,start:S.t,last:S.t,job:j}
-   m.booking={id:n.id,until:S.t+10}
+   if(m)m.booking={id:n.id,until:S.t+10}
    return true
   }
   const r=d.session;r.last=S.t
@@ -813,7 +921,7 @@ const Career124=(()=>{
   }
   push(d.applications??=[],{...a,end:S.t,status:d.status})
   event(n,'Application',j,S.t-a.start,d.status)
-  delete d.application;delete d.training;d.retry=S.t+120
+  delete d.application;delete d.training;delete d.course144;d.retry=S.t+120
  }
  function seek(n){
   if(n.dead||n.away||n.sick||n.biz||S.gateway123?.id===n.id)return
@@ -828,27 +936,48 @@ const Career124=(()=>{
   if(!idle(n)){d.status='HIRED';return}
   if(d.application)return review(n)
   if(d.retry>S.t)return
-  if(minute<420||minute>=955){d.status='UNEMPLOYED';delete d.training;return}
-  if(S.t%30===0||!d.training&&minute===420){
-   const ads=sky(n)?[0,3,4,5,6,7,8]:openJobs()
-   const ad=ads.find(j=>vacancy(n,j)&&!n.dev123.careers.some(c=>c.job===j)&&mentor(n,j))
-   if(ad!=null&&n.dev123.careers.length<10)n.dev123.careers.push({job:ad,source:'Bảng tin',via:'Tuyển dụng',time:S.t})
-   const rank=j=>skill(n,j).correct*100+(sky(n)?0:JOBS[j][1])
-   const choices=n.dev123.careers.map(c=>c.job).filter(j=>vacancy(n,j)).sort((a,b)=>rank(b)-rank(a))
-   const j=choices.find(j=>skill(n,j).correct>=3||mentor(n,j))
-   if(j==null){d.status='SEARCHING';return}
-   if(apply(n,j))return
-   d.training=j
-   if(!sky(n)&&!n.trip&&!n.path.length){
-    const p=mentor(n,j)
-    if(p&&n.at!==p.at)go(n,p.at,true)
+  if(minute<420||minute>=955){d.status='UNEMPLOYED';delete d.training;delete d.course144;delete d.session;return}
+  // Recheck real vacancies before dispensing a referral or reviewing an application.
+  if(d.training==null||S.t%30===0){
+   if(d.training==null&&S.t%30!==0)return
+   const ads=(sky(n)?[0,3,4,5,6,7,8]:openJobs()).filter(j=>vacancy(n,j))
+   const known=j=>n.dev123.careers.some(c=>c.job===j)
+   const score=j=>{
+    const s=d.skills[key(n,j)]
+    return ((s?.correct||0)>=3?10000:0)+Math.min(10,s?.correct||0)*100+
+      Math.min(70,(s?.work||0)/30)+(known(j)?12:0)+(mentor(n,j)?5:0)
+   }
+   const j=ads.includes(d.training)?d.training:ads.sort((a,b)=>score(b)-score(a))[0]
+   if(j==null){delete d.training;delete d.course144;d.status='SEARCHING';return}
+   if(d.training!==j){
+    if(!known(j))n.dev123.careers.push({job:j,source:'Thành phố',via:'Giới thiệu việc làm',time:S.t})
+    delete d.session
+    const s=skill(n,j)
+    d.course144={job:j,offered:S.t,correct:s.correct,work:s.work,site:sky(n)?j:(n.at==='school'?'school':mentor(n,j)?.at||'school')}
+    event(n,'Giới thiệu việc làm',j,0,'Đang tuyển',{job:j})
+    if(apply(n,j))return
+    d.training=j
+   }
+   if(!sky(n)&&!n.trip&&!n.path.length&&!n.chatSession&&!n.outing5&&!n.petPending&&n.energy>=15){
+    if(d.course144&&d.course144.site!=='school'&&(mentor(n,j)?.at!==d.course144.site||S.t-d.course144.offered>120))d.course144.site='school'
+    const site=d.course144?.site||'school'
+    if(n.at!==site)go(n,site,true)
    }
   }
-  if(d.training!=null){
-   const j=d.training
-   if(skill(n,j).correct>=3){apply(n,j);return}
-   train(n,j,mentor(n,j))
-  }
+  const j=d.training
+  if(j==null)return
+  if(skill(n,j).correct>=3){apply(n,j);return}
+  const tutor=mentor(n,j)
+  if(tutor&&train(n,j,tutor)){d.status='MENTORED';return}
+  const site=sky(n)?d.inside:'school'
+  d.status='TRAINING_REQUIRED'
+  if(!site||!present(n,site)||n.energy<12||n.chatSession||
+     (sky(n)&&(n.at!==j||n.activity!=='Train')))return
+  d.status='CITY_COURSE'
+  if(!sky(n))n.lock=Math.max(n.lock||0,S.t+2)
+  // The public course uses the same practice prompts and graded responses as a mentor.
+  practice(n,j,site,{id:'Thành phố'},null)
+
  }
  function money(n,amount,type){
   const d=data(n),day=today()
@@ -871,7 +1000,7 @@ const Career124=(()=>{
    event(n,'Work',site,60,'completed',{job:n.job})
   }
  }
- return {data,train,skill,seek,entry,apply,review,none,idle,money,finance,event,worked}
+ return {status144,data,train,skill,seek,entry,apply,review,none,idle,money,finance,event,worked}
 })()
 ;
 // Building IDs follow 12.2 lot order. Presence is derived from one interior field.
@@ -2546,7 +2675,7 @@ const UnifiedNPCAI=(()=>{
   const finance=d?Career124.finance(n):null
   const history=(d?.events||[]).slice(-10).reverse()
   const status=age(n)<18?'Đang lớn':age(n)>=RETIRE?'Nghỉ hưu':Career124.idle(n)?d?.status:'Đã có việc'
-  return filter+'<h2>'+esc(n.name)+'</h2>'+info([['Tuổi · thế hệ',age(n)+' · F'+n.dev123?.generation],['Nhà',sky?d?.house:n.home??n.follow7?.home],['Cùng nhà',sky?w.people.filter(resident).map(p=>p.name).join(', '):null],['Vị trí',trip?.phase??(sky?d?.inside??n.state:n.at)],['Khu vực',({bed:'Giường ngủ',kitchen:'Bếp',entry:'Lối vào',table:'Bàn ăn',desk:'Bàn làm việc',lounge:'Phòng nghỉ',counter:'Quầy hàng',clinic:'Phòng khám'})[d?.zone]],['Hoạt động',trip?.phase??label(n.activity??n.plan)],['Cùng phòng',inside.map(p=>p.name).join(', ')||null],['Nghề',sky?w.islands[n.job]?.name:n.job],['Việc làm',status],['Đói',num(n.hunger)],['Năng lượng',num(n.energy)],['Sức khoẻ',num(n.hp)]])+
+  return filter+'<h2>'+esc(n.name)+'</h2>'+info([['Tuổi · thế hệ',age(n)+' · F'+n.dev123?.generation],['Nhà',sky?d?.house:n.home??n.follow7?.home],['Cùng nhà',sky?w.people.filter(resident).map(p=>p.name).join(', '):null],['Vị trí',trip?.phase??(sky?d?.inside??n.state:n.at)],['Khu vực',({bed:'Giường ngủ',kitchen:'Bếp',entry:'Lối vào',table:'Bàn ăn',desk:'Bàn làm việc',lounge:'Phòng nghỉ',counter:'Quầy hàng',clinic:'Phòng khám'})[d?.zone]],['Hoạt động',trip?.phase??(Leisure144.title(n)||label(n.activity??n.plan))],['Cùng phòng',inside.map(p=>p.name).join(', ')||null],['Nghề',sky?w.islands[n.job]?.name:n.job],['Việc làm',Career124.status144(n)||status],['Đói',num(n.hunger)],['Năng lượng',num(n.energy)],['Sức khoẻ',num(n.hp)]])+
    '<h3>Tài chính · 5 ngày đã qua</h3>'+info([['Số dư',num(n.money)],['Nợ',num(n.debt)],['Thu ghi nhận',num(finance?.income)],['Chi ghi nhận',num(finance?.cost)],['Số ngày có sổ',finance?.days],['Thu bù chi, không nợ',finance?.days===5?(finance.stable?'Có':'Không'):null]])+
    '<h3>Đào tạo và việc làm</h3>'+Object.entries(d?.skills||{}).map(([k,v])=>'<p>'+esc(k)+' · '+(v.correct??0)+'/'+(v.tries??0)+' đúng · '+v.work+' phút làm việc</p>').join('')+
    record('Hồ sơ ứng tuyển',d?.applications||[])+record('Bài thực hành',d?.attempts||[])+record('Sổ thu chi',d?.days||[])+record('Chuyến đi',n.dev123?.excursions||{})+
@@ -3399,7 +3528,7 @@ function panel(light=false){
   const doing=n.path.length?'đang đi đến':n.rest8?.phase==='settled'?(n.rest8.type==='bed'?'đang nằm nghỉ ở':'đang ngồi ở'):n.at===n.home?'đang nghỉ ở':'đang ở';
   $('away').textContent=S.npcs.filter(n=>n.away&&!n.dead).map(n=>`${n.name}: ${n.away.to} (còn ${Math.ceil((n.away.until-S.t)/1440)} ngày)`).join(', ')||'Mọi người đều ở nhà.';
   const main=n.e.indexOf(Math.max(...n.e));
-  $('info').innerHTML=`<h2>${isF(n)?'👩':'👨'} ${n.name} · ${n.job}</h2>${GROUPS[n.grp][0]} · tính ${n.trait}<br>Đang cảm thấy <b style="color:${EMO[main][1]}">${EMO[main][0].toLowerCase()}</b>, ${doing} ${place(n.plan||n.home)[2]}<br>💰 $${n.money|0} · nợ $${Math.ceil(n.debt)} · 🏠 ${owned(n).length} bất động sản${n.biz?' · 🏪 '+n.biz.name:''}${n.sick?' · 🤒':''}${n.away?' · ✈️ '+n.away.to:''}`+residentStatus8(n)+techCareerLine10(n)+viz(n);
+  $('info').innerHTML=`<h2>${isF(n)?'👩':'👨'} ${n.name} · ${n.job}</h2>${Leisure144.title(n)||Career124.status144(n)?'<b>'+esc144(Leisure144.title(n)||Career124.status144(n))+'</b><br>':''}${GROUPS[n.grp][0]} · tính ${n.trait}<br>Đang cảm thấy <b style="color:${EMO[main][1]}">${EMO[main][0].toLowerCase()}</b>, ${doing} ${place(n.plan||n.home)[2]}<br>💰 $${n.money|0} · nợ $${Math.ceil(n.debt)} · 🏠 ${owned(n).length} bất động sản${n.biz?' · 🏪 '+n.biz.name:''}${n.sick?' · 🤒':''}${n.away?' · ✈️ '+n.away.to:''}`+residentStatus8(n)+techCareerLine10(n)+viz(n);
   if(show('Nhật ký'))$('log').innerHTML=S.log.map(l=>`<div>${l}</div>`).join('');
   uiPanel(tab);extraPanels(tab);if(show('Trò chuyện'))chatPanel();
 }
@@ -3468,10 +3597,10 @@ const SHAPES={
   h1:g=>{block(g,48,28,36,0xf6d7b8);gable(g,52,28,-18,0xb5523b);for(let x=-46;x<=46;x+=11.5)if(Math.abs(x)>8)box(3,10,3,0xffffff,x,5,34,g);tree(g,-40,4);tree(g,40,4)},
   h2:g=>{const f=Math.min(9,3+(S.npcs.length/10|0)),h=f*16+12;block(g,82,h,38,0xd99a8b);windows(g,78,26,1.5,f,5);box(86,4,42,0x6d4c48,0,h+2,-18,g)},
   eco:g=>{const i=Math.round((g.position.x+400-72)/140)%3;
-    if(i===1){cyl(30,3,0x4fa8d8,-12,2,-12,g,20);box(18,4,8,0x8a5a3b,-14,5,-14,g)}
+    if(i===1){cyl(22,3,0x4fa8d8,-12,2,-12,g,20);box(18,4,8,0x8a5a3b,-14,5,-14,g)}
     else if(i===2)for(let r=0;r<4;r++){box(70,3,9,0x8a5a3b,-8,3,-34+r*15,g);for(let x=-38;x<24;x+=12)mesh(new T.SphereGeometry(4,8,6),[0xe4572e,0x3fae7a,0xf2b705,0x8a4fbd][r],x,7,-34+r*15,g)}
     else for(let j=0;j<7;j++)tree(g,(j%4)*26-44,j<4?-36:-6);
-    box(19,7,10,0x8a5a3b,-24,5,25,g);cyl(2,6,0xff7b00,-9,4,25,g)},
+    box(13,7,8,0x8a5a3b,30,5,-10,g);cyl(2,6,0xff7b00,20,4,-10,g)},
   farm:g=>{for(let i=0;i<5;i++){box(100,3,8,0x8a5a3b,0,3,-32+i*16,g);for(let x=-45;x<=45;x+=15)mesh(new T.ConeGeometry(4,11,6),i%2?0xe8c547:0x3f9b4f,x,10,-32+i*16,g)}block(g,24,18,20,0xb5332b,-38)},
   plant:g=>{block(g,96,40,46,0x6c7f8f);windows(g,92,22,5.5,1,6,0xffe27a);for(const x of[-32,0,32])gable(g,32,40,-18,0x41505c,x);cyl(6,80,0xa4513a,40,40,-38,g);for(const x of[-40,-28,-34])box(10,9,10,0xc99a5b,x,x===-34?14:5,24,g)},
   market:g=>{[0xe4572e,0x3fae7a,0xf2b705].forEach((c,i)=>{const x=-34+i*34;box(28,10,22,0x8a5a3b,x,5,-10,g);for(const d of[-12,12])box(2,28,2,0x555555,x+d,14,-10,g);gable(g,28,26,-10,c,x)})},
@@ -4863,6 +4992,7 @@ const GroundNavigation=(()=>{
  // The open front of the square spans the lot. Leave the fountain and the
  // central pedestrian aisle free. Reservations are part of each saved trip.
  function squarePath(a,path,n){
+  if(a.trip?.phase==='enter'&&a.play144?.k==='square'||a.trip?.phase==='exit'&&a.trip.origin==='square'&&path.some(p=>p[3]==='court'))return
   const t=a.trip,enter=t?.phase==='enter'&&a.target==='square'
   if(!enter&&!(t?.phase==='exit'&&t.origin==='square'))return
   const [left,top]=place('square'),cx=left+52,curb=streetAccess('square')[1]
@@ -6060,6 +6190,9 @@ function activateLeg(n){
 }
 function startEntry(n){
   Mobility134.arrive(n);const k=safePlace(n.target)?n.target:n.home;n.target=n.plan=k;n.trip.phase='enter';n.junction=null;n.wait=false;n.path=entrySteps(n,k);
+  if(!n.path.length&&Leisure144.supports(k)){
+   n.at=k;releaseTrip(n);go(n,n.home,true);return
+  }
   if(!n.path.length)n.path=[spot(n,k)];
 }
 function go(n,k,force){
@@ -6578,7 +6711,7 @@ function building(k){
   else if(lot&&!lot.house){box(2,14,2,0x94714a,0,7,0,g);box(9,4,1.5,0xc4b996,0,14,0,g)}
   else if(SHAPES[kind(k)])SHAPES[kind(k)](g);
   // The address path continues to the curb instead of ending at the edge of the plot.
-  if(!isIndoor(k))box(12,.35,10,0xd9d5c6,0,1.9,45,g);if(['park','eco','square'].includes(kind(k)))box(96,.45,7,0xd9d5c6,0,2.05,40,g);if(kind(k)==='park'||kind(k)==='eco')renderShelter(g,k);
+  if(!isIndoor(k))box(12,.35,10,0xd9d5c6,0,1.9,45,g);if(['park','eco','square'].includes(kind(k)))box(96,.45,7,0xd9d5c6,0,2.05,40,g);if(kind(k)==='park'||kind(k)==='eco')renderShelter(g,k);Leisure144.court(g,k);
   const lv=S.fac?.[k]?.lv||1,ht=buildingViews[k]?.height||32;
   g.nameSprite=sprite(p[2]+(lv>1?' '+ '★'.repeat(lv):''),ht+20,g);
   g.who=[0,1,2].map(i=>sprite(' ',ht+35+i*15,g));
@@ -6875,7 +7008,7 @@ function pose(g,n,dt=.016){
     for(let i=0;i<2;i++){const a=Math.sin(stride+i*Math.PI)*amount;g.lowLegs[i].rotation.x=ride?-.45+a*.5:a;g.lowKnees[i].rotation.x=ride?.78:walking?Math.max(0,-a)*.55:0;g.lowArms[i].rotation.x=ride?-.75:-a*.65}
     if(ride)g.wheels.forEach(w=>w.rotation.x=-m.stride/2.5);
     if(n.outing5?.phase==='visit'&&NATURE_SITES[n.outing5.site].type==='picnic'){g.lod.position.y=-5;g.lowLegs.forEach(l=>l.rotation.x=-1.2)}
-    renderWeatherGear8(g,n,false);renderFurniturePose8(g,n);return
+    Leisure144.animate(g,n,t,false);renderWeatherGear8(g,n,false);renderFurniturePose8(g,n);return
   }
   g.fig.position.set(0,walking?Math.abs(Math.sin(stride))*.56:0,0);g.fig.rotation.set(0,0,walking?Math.sin(stride)*.025:0);
   g.torso.rotation.set(emotion==='tired'||emotion==='sick'?.13:walking?.10:0,walking?Math.sin(stride)*.055:0,0);
@@ -6907,7 +7040,7 @@ function pose(g,n,dt=.016){
       g.arms[0].rotation.x=-.7+Math.sin(t*.6)*.22;g.arms[1].rotation.x=-.8-Math.sin(t*.6)*.22;g.elbows.forEach(e=>e.rotation.x=-.6);g.head.rotation.x=.12;
     }else if(n.say){g.arms[1].rotation.x=-.35+Math.sin(t*.45)*.2;g.elbows[1].rotation.x=-.8}
   }
-  g.fig.visible=true;g.lod.visible=false;g.lod.rotation.copy(g.fig.rotation);g.lod.position.copy(g.fig.position);
+  Leisure144.animate(g,n,t,true);g.fig.visible=true;g.lod.visible=false;g.lod.rotation.copy(g.fig.rotation);g.lod.position.copy(g.fig.position);
   g.lowLegs.forEach((x,i)=>{x.rotation.x=g.legs[i].rotation.x;g.lowKnees[i].rotation.x=g.knees[i].rotation.x});g.lowArms.forEach((x,i)=>x.rotation.copy(g.arms[i].rotation));renderWeatherGear8(g,n,true);renderFurniturePose8(g,n);
 }
 let renderStamp=0;
@@ -7102,7 +7235,7 @@ function doorOf(k){return localWorld(k,0,18)}
 function spot(n,k){if(isNature(k))return natureSpot(n,k);
   const p=safePlace(k)||place('h0'),id=n.id||0;
   if(k==='_pond')return[p[0]+20+Math.abs(id%4)*22,p[1]+83];
-  if(['park','eco','square'].includes(kind(k)))return[p[0]+18+Math.abs(id%3)*16,p[1]+85];
+  if(Leisure144.supports(k))return Leisure144.stations(k)[n.play144?.k===k?n.play144.slot:id%8];
   if(k==='_bus')return[p[0]+10,p[1]+83];
   if(isIndoor(k)){
     const q=specFor(k),edge=q.w/2-8,back=18-q.d+7,side=id%2?-1:1;
@@ -7120,7 +7253,7 @@ function exitSteps(n,k){if(isNature(k))return natureExitSteps(n,k);
   const a=streetAccess(k);if(!a)return[];const p=place(k);
   if(isIndoor(k)){const [,z]=worldLocal(k,n.x,n.y);return[localWorld(k,0,Math.min(9,z)),localWorld(k,0,11),doorOf(k),localWorld(k,0,31),a]}
   if(k==='_pond')return[[n.x,p[1]+83],[p[0]+52,p[1]+83],a];
-  if(['park','eco','square'].includes(kind(k)))return[[n.x,p[1]+85],[p[0]+52,p[1]+85],a];
+  if(Leisure144.supports(k))return Leisure144.leave(n,k);
   if(k==='_bus')return[a];
   if(kind(k)==='farm')return[[p[0]+52,n.y],[p[0]+52,p[1]+83],a];return[[p[0]+52,p[1]+78],a]
 }
@@ -7128,11 +7261,11 @@ function entrySteps(n,k){if(isNature(k))return natureEntrySteps(n,k);
   const p=safePlace(k)||place(n.home),b=spot(n,k);
   if(isIndoor(k)){const [,z]=worldLocal(k,...b);return[localWorld(k,0,31),doorOf(k),localWorld(k,0,10),localWorld(k,0,z),b]}
   if(k==='_pond')return[[p[0]+52,p[1]+83],b];
-  if(['park','eco','square'].includes(kind(k)))return[[p[0]+52,p[1]+85],b];
+  if(Leisure144.supports(k))return Leisure144.approach(n,k);
   if(k==='_bus')return[b];
   if(kind(k)==='farm')return[[p[0]+52,p[1]+83],[p[0]+52,b[1]],b];return[[p[0]+52,p[1]+78],b]
 }
-function indoorIdle(n){indoorIdle8(n)}
+function indoorIdle(n){indoorIdle8(n);Leisure144.idle(n)}
 function setupV4(){
   const u=urbanState();if(u.ready)return;
   // Preserve existing finances and owners; migrate addresses and actual doorway coordinates once.
@@ -7430,9 +7563,9 @@ function wildlife(){
   const add=(type,n,k,r,offset=[0,0],y=0,scale=1)=>{const p=place(k);if(!p)return;const x=p[0]+52-400+offset[0],z=p[1]+45-350+offset[1];for(let i=0;i<n;i++){const a=animal(type,fauna);a.scale.setScalar(scale);critters.push({a,x,z,r:r*(.5+i%3*.2),y,ph:i*2.1+x,v:.00024+i%3*.00008})}};
   // Wild animals stay in habitats rather than streets, houses or rice rows.
   add('duck',3,lv('eco')>=2?'e1':'park',lv('eco')>=2?22:10,lv('eco')>=2?[-12,-12]:[-24,-19],2);
-  add('rabbit',2,'park',15,[-26,18],0,.9);
-  for(let i=0;i<lv('eco');i++){add('rabbit',2,'e'+i,17,[-20,4]);if(i%3===0)add('deer',2,'e'+i,24,[-10,-3],0,1.25);if(i%3===1)add('swan',2,'e'+i,16,[-12,-12],1)}
-  for(const k of branches('park').filter(k=>k!=='park'))add('rabbit',2,k,17,[-20,4]);
+  add('rabbit',2,'park',9,[22,-10],0,.9);
+  for(let i=0;i<lv('eco');i++){add('rabbit',2,'e'+i,7,[-35,1]);if(i%3===0)add('deer',2,'e'+i,14,[-10,-12],0,1.25);if(i%3===1)add('swan',2,'e'+i,16,[-12,-12],1)}
+  for(const k of branches('park').filter(k=>k!=='park'))add('rabbit',2,k,9,[-20,-5]);
 }
 const rescRenders=new Map();
 function animateRescues(){
@@ -9187,7 +9320,7 @@ function drawCanvas9(){
   for(const k of S.kids||[]){const f=familyRecord7(k);if(f.visible)personDraw(k,f.x,f.y,true)}
   const animal=(x,y,type)=>{if(!vis(x,y,20))return;objects.push({z:depth(x,y)+.5,fn:()=>{const col=type==='rabbit'?'#e0d5c6':type==='cat'?'#b78b6b':type==='duck'?'#f1d47a':'#977153';dot(x,y,iso?4:0,3.8,col);dot(x+3,y-2,iso?6:0,2.5,col);if(iso&&type==='rabbit')line([[x+3,y-2,6],[x+3,y-2,11]],col,2)}})};
   for(const a of rescueList()){const p=safePlace(a.site);if(p){let phase=S.t*.025+(typeof a.id==='number'?a.id:String(a.id).length)*3;animal(p[0]+80+Math.sin(phase)*9,p[1]+64+Math.cos(phase)*6,a.type)}}
-  for(const a of world.parks)if(a.t==='park'||a.t==='eco'){for(let i=0;i<2;i++)animal(a.x-23+Math.cos(S.t*.036+i*2)*12,a.y+18+Math.sin(S.t*.036+i*2)*9,'rabbit')}
+  for(const a of world.parks)if(a.t==='park'||a.t==='eco'){for(let i=0;i<2;i++)animal(a.x-23+Math.cos(S.t*.036+i*2)*12,a.y-4+Math.sin(S.t*.036+i*2)*6,'rabbit')}
   for(const n of S.npcs)if(n.pet&&!n.dead&&!n.away){const p=actorMode(n)==='walk'&&['park','eco'].includes(kind(n.target||n.at))?[n.x+9,n.y+6]:localWorld(n.home,Math.sin(S.t*.01+n.id)*19,31);animal(...p,n.pet.type)}
   objects.sort((a,b)=>a.z-b.z);for(const o of objects)o.fn();
   if(night9){c.fillStyle='rgba(24,43,72,.13)';c.fillRect(0,0,w,h)}
@@ -10685,7 +10818,7 @@ function mount(){
  `
  document.head.append(style)
  ui=document.createElement('details');ui.id='sky12'
- ui.innerHTML='<summary>☁ Hai thành phố · 14.3</summary><div>'+['Mặt đất','Trên mây','Đảo','Cư dân','Phi cơ','Tự do','Công trình','Thác nước','Rồng ngọc','Phượng hoàng','Thác mây'].map((l,k)=>'<button data-view="'+['ground','overview','island','npc','vehicle','free','building','falls','dragon','phoenix','cascade'][k]+'">'+l+'</button>').join('')+(VIEW?'':'<button id=skyContract>NPC đã chọn → làm việc 3 ngày</button>')+'<br><select id="skyPick" hidden></select><output id="skyRead"></output></div>'
+ ui.innerHTML='<summary>☁ Hai thành phố · 14.4</summary><div>'+['Mặt đất','Trên mây','Đảo','Cư dân','Phi cơ','Tự do','Công trình','Thác nước','Rồng ngọc','Phượng hoàng','Thác mây'].map((l,k)=>'<button data-view="'+['ground','overview','island','npc','vehicle','free','building','falls','dragon','phoenix','cascade'][k]+'">'+l+'</button>').join('')+(VIEW?'':'<button id=skyContract>NPC đã chọn → làm việc 3 ngày</button>')+'<br><select id="skyPick" hidden></select><output id="skyRead"></output></div>'
  stage.append(ui);ui.onclick=e=>{if(e.target.dataset.view)switchTo(e.target.dataset.view)}
  if(!VIEW)$('skyContract').onclick=()=>{
   const ok=migrateWorker(me())
