@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CityLife 3D 14.7 — Huấn luyện và khí hậu</title>
+<title>CityLife 3D 14.8 — Huấn luyện và khí hậu</title>
 
 <style>
 :root{--bg:#111f29;--card:#192b37;--ink:#e6edf0;--line:#344954;--accent:#70d2b3;--gold:#f6c66f;--go:#70d2b3;--muted:#9eb0b9;color-scheme:dark}
@@ -281,7 +281,7 @@ main.training11 #speed{pointer-events:none;opacity:.4}
 </style></head>
 <body>
 <main>
-<header id="topbar"><div class="brand"><div class="brand-mark">▥</div><div><strong>CityLife 3D · 14.7</strong><small>THÀNH PHỐ SỐNG</small></div></div>
+<header id="topbar"><div class="brand"><div class="brand-mark">▥</div><div><strong>CityLife 3D · 14.8</strong><small>THÀNH PHỐ SỐNG</small></div></div>
 <div class="top-metrics"><div class="top-metric"><small>THỜI GIAN</small><b id="hudClock">—</b></div><div class="top-metric"><small>NGÂN QUỸ</small><b id="hudFund">—</b></div><div class="top-metric"><small>CƯ DÂN</small><b id="hudPop">—</b></div><div class="top-metric wx"><small>THỜI TIẾT</small><b id="hudWx">—</b></div></div></header>
 <div id="stage"><div id="trainingOverlay11" hidden role="region" aria-label="Tiến độ huấn luyện NPC"><div class="train-card11"><div id="trainState11" class="train-state11">Đang huấn luyện · đồ họa đã dừng</div><h2>Huấn luyện NPC</h2><div class="train-head11"><strong id="trainPct11">0%</strong><span id="trainDays11">0 / 30 ngày</span></div><progress id="trainProgress11" max="43200" value="0" aria-label="Tiến độ huấn luyện"></progress><div class="train-detail11"><div><small>Thời gian mô phỏng</small><b id="trainClock11">—</b></div><div><small>Điều kiện khí hậu</small><b id="trainWx11">—</b></div><div><small>Tốc độ tính toán</small><b id="trainSpeed11">—</b></div></div><p>Đồ họa 3D/2D tạm dừng. NPC, giao thông, kinh tế và khí hậu vẫn được mô phỏng theo từng phút game.</p><button id="trainStop11" type="button">Dừng và giữ kết quả</button><small class="wx-sub11">Tự bật lại đồ họa khi hoàn tất hoặc dừng. Huấn luyện tạm ngưng khi ứng dụng ở nền.</small></div></div>
   <div id="stat"></div>
@@ -3462,7 +3462,7 @@ function petCare(){
   }
 }
 function tickCore9(){
-  accountsInit();mobilityInit();industryInit();if(!S.weather11)weatherInit11();S.t++;weatherTick11(); Academy126.hour();Mobility134.tick();Lots135.tick();Mobility134.trips();Gateway123.step();Sky.step();UnifiedNPCAI.drain();Life123.tick();
+  accountsInit();mobilityInit();industryInit();if(!S.weather11)weatherInit11();S.t++;weatherTick11(); Flow148.tick(); Academy126.hour();Mobility134.tick();Lots135.tick();Mobility134.trips();Gateway123.step();Sky.step();UnifiedNPCAI.drain();Life123.tick();
   for(const p of S.npcs)if(Career124.idle(p))Career124.seek(p)
   for(const p of S.kids)if(age(p)>=15)Career124.seek(p)
   for(const p of S.sky12.people)if(p.job==null)Career124.seek(p)
@@ -4193,6 +4193,56 @@ const Drive142=(()=>{
 })()
 
 // Read-only entrance observations. Reset at world changes, not on panel close.
+// Physical occupancy and inbound reservations are separate from permanent housing.
+const Flow148=(()=>{
+ function limit(k){
+  const {w,d}=specFor(k)
+  return Math.max(4,Math.min(16,Math.floor(w*d/240)))
+ }
+ function inside(n,k){
+  if(n.dead||n.away)return false
+  const t=n.trip
+  if(!t)return n.at===k
+  if(t.phase==='exit'&&t.origin===k||t.phase==='enter'&&n.target===k)
+   return worldLocal(k,n.x,n.y)[1]<18
+  return false
+ }
+ function count(k){return S.npcs.reduce((v,n)=>v+Number(inside(n,k)),0)}
+ function defer(n,k,force){
+  if(!n.at||n.trip||n.at===k||!isIndoor(k))return false
+  let reserved=0,queue=0
+  for(const a of S.npcs){
+   if(a.dead||a.away||a===n)continue
+   if(inside(a,k))reserved++
+   else if(a.trip&&a.target===k){reserved++;queue++}
+   if(a.trip?.phase==='exit'&&a.trip.origin===k)queue++
+  }
+  if(reserved<limit(k)&&queue<4)return false
+  n.pending148={k,force,retry:S.t+6+n.id%5}
+  return true
+ }
+ function tick(){
+  const rooms=new Map()
+  for(const n of S.npcs){
+   if(n.dead||n.away||n.trip)continue
+   const p=n.pending148
+   if(p&&p.retry<=S.t&&!n.path.length){
+    delete n.pending148
+    if(safePlace(p.k))go(n,p.k,p.force)
+   }
+   if(S.t%6||n.trip||!n.at||!isIndoor(n.at))continue
+   if(!rooms.has(n.at))rooms.set(n.at,[])
+   rooms.get(n.at).push(n)
+  }
+  for(const [k,list] of rooms){
+   if(list.length<=limit(k))continue
+   const guest=list.find(n=>n.home!==k&&!n.sick&&!n.path.length&&!n.chatSession&&!n.petPending&&!n.outing5&&n.id!==S.link134?.ticket?.id)
+   if(guest)go(guest,guest.home,true)
+  }
+ }
+ return {limit,count,defer,tick}
+})()
+
 const Crowd146=(()=>{
  let state,at=-1,index,ref,groups=[],history=new Map(),people=new Map(),box,badge,body,selected,stamp
  function reset(){
@@ -4239,7 +4289,7 @@ const Crowd146=(()=>{
    if(Math.hypot(rec.x-n.x,rec.y-n.y)>=2)Object.assign(rec,{x:n.x,y:n.y,moved:now})
    seen.set(n,rec)
    const order=dir&&nav.door===k?nav.order146:0
-   const action=dir?(dir==='enter'?'Vào':'Ra')+(order===1?' · đang giữ lượt':order?' · lượt '+order:' · qua cửa'):
+   const action=dir?(dir==='enter'?'Vào':'Ra')+(nav.remote148?' · chờ xa':order===1&&nav.hold?' · đang giữ lượt':order?' · lượt '+order:' · qua cửa'):
     phase==='wait'?'Đợi xe':n.chatSession?'Trò chuyện':n.localWalk?'Đi bộ tại chỗ':n.path?.length?(n.wait?'Đang nhường':'Đi ngang'):'Đứng gần cửa'
    const rows=map.get(k)||[]
    rows.push({n,dir,order,action,time:now-rec.start,still:now-rec.moved,failed:!!dir&&nav.status==='FAILED'})
@@ -4306,7 +4356,7 @@ const Crowd146=(()=>{
   pick.value=selected
   const {rows,h,delay}=group
   const count=dir=>rows.filter(r=>r.dir===dir).length
-  body.querySelector('p').textContent='Vào '+count('enter')+' · Ra '+count('exit')+' · Gần cửa '+count('')+'\n'+
+  body.querySelector('p').textContent='Trong nhà '+Flow148.count(group.k)+'/'+Flow148.limit(group.k)+' · Vào '+count('enter')+' · Ra '+count('exit')+' · Gần cửa '+count('')+'\n'+
    (!h?'Chưa thấy yêu cầu qua cửa.':delay===0&&!h.count?'Bắt đầu theo dõi lối ra vào.':
     (h.count?'Lượt gần nhất cách đây ':'Chưa ai qua trong ')+delay+' phút mô phỏng.')
   const failed=rows.filter(r=>r.failed)
@@ -4999,8 +5049,8 @@ const GroundNavigation=(()=>{
   const [x,z]=worldLocal(k,a.x,a.y),s=t.phase==='exit'?1:-1
   // An entrant already through the vestibule must not queue outside again.
   if(s===-1&&z<=10.1&&a.path.length<=2)return
-  if(s===1&&z<0&&Math.abs(x)>5)return
-  if(Math.abs(x)>22||s*(z-18)>9||Math.abs(z-18)>24)return
+  if(s===1&&z>27)return
+  if(Math.abs(x)>Math.max(22,specFor(k).w/2-2)||s*(z-18)>9||Math.abs(z-18)>24)return
   return {k,x,z,s}
  }
  function begin(actors){
@@ -5052,32 +5102,46 @@ const GroundNavigation=(()=>{
      line.unshift(line.splice(open,1)[0])
     }
    }
-   const slots=new Set()
+   const k=door(line[0]).k,full=Flow148.count(k)>=Flow148.limit(k)
+   const canPass=a=>!full||door(a).s===1||door(a).z<18
+   const head=line.findIndex(canPass)
+   if(head>0)line.unshift(line.splice(head,1)[0])
+   const reserved148=new Set(),depth={1:0,'-1':0}
    for(const [i,a] of line.entries()){
     const d=door(a),n=a.navR
-    if(!i){
+    if(!i&&head>=0){
      if(!n.hold||n.called146==null)n.called146=S.t
      // The approach point can already be behind a loaded or displaced visitor.
      const q=doorOf(d.k)
      if(d.s===-1&&a.path.length>1&&dist({x:a.path[1][0],y:a.path[1][1]},q)<.01&&
        d.z>=18&&d.z<=38&&validateMovement(a,q,q,0,obstacles(a,dist(a,q))))a.path.shift()
     }
-    n.hold=i===0
+    n.hold=i===0&&head>=0
     n.order146=i+1
     delete n.slot143
-    if(!i)continue
-    // Keep the central aisle free for traffic in either direction.
-    const sign=d.x<0?-1:1
+    n.remote148=false
+    if(n.hold)continue
+    // One short file against the frontage. Keep the centre and sidewalk clear.
+    const j=depth[d.s]++,inside=d.s===1
+    const {w,d:depthRoom}=specFor(k)
+    const x=7+6*j,z=inside?7:30
+    const remote=j>=3||x>w/2-4
+    n.remote148=remote
+    if(remote&&inside&&d.z<1&&Math.abs(d.x)>5)continue
     const sites=[]
-    for(const z of (d.s>0?[7,1]:[30,36]))for(const x of [7*sign,-7*sign,13*sign,-13*sign,19*sign,-19*sign]){
-     const id=z+':'+x
-     if(slots.has(id)||Math.abs(x)>specFor(d.k).w/2-4)continue
-     const q=localWorld(d.k,x,z)
-     if(gridNear8(ref.grid,...q,9).some(o=>dist(o,q)<o.r+2.7))continue
-     sites.push({id,q,score:dist(a,q)})
+    if(!remote)sites.push([x,z])
+    else if(inside){
+     for(let v=-6;v>=23-depthRoom;v-=6)for(let u=7;u<=w/2-4;u+=6)sites.push([-u,v],[u,v])
+    }else{
+     for(let u=7;u<=w/2-4;u+=6)sites.push([-u,30])
     }
-    const site=sites.sort((a,b)=>a.score-b.score)[0]
-    if(site){slots.add(site.id);n.slot143=site.q}
+    for(const [u,v] of sites){
+     const id=u+':'+v
+     if(reserved148.has(id))continue
+     const q=localWorld(k,u,v)
+     if(gridNear8(ref.grid,...q,9).some(o=>dist(o,q)<o.r+2.7))continue
+     reserved148.add(id);n.slot143=q;break
+    }
    }
   }
   for(const k of S.kids||[]){const f=k.follow7;if(f?.visible)gridAdd8(grid,{x:f.x,y:f.y,child:true,guardian:f.guardian,id:k.id})}
@@ -5663,6 +5727,16 @@ const GroundNavigation=(()=>{
   if(clearCurb(a,path,n))return !path.length
   const trip=(a.trip?.start??'')+'|'+a.target
   if(n.trip!==trip){delete n.returning;delete n.evac;delete n.bay;delete n.leg;delete n.recoveryKey;Object.assign(n,{trip,start:S.t,wait:0,recoveries:0,totalRetries:0,density:0,key:null,status:'NORMAL',retry:0})}
+  const gate148=walk&&door(a)
+  if(gate148&&(!n.hold||gate148.s<0&&gate148.z>=18&&Flow148.count(gate148.k)>=Flow148.limit(gate148.k))){
+   const target=n.slot143
+   if(target&&dist(a,target)>.35&&gate148.s*(gate148.z-18)<-3){
+    const move=computeSafeVelocity(a,target,Math.min(sp,3),obstacles(a,16))
+    if(move&&dist({x:move[0][0],y:move[0][1]},target)<dist(a,target))commit(a,...move)
+   }
+   n.last=S.t
+   return wait(a,'WAITING','WAITING_VALIDLY')
+  }
   if(cooperate(a,path,n,sp))return false
   if(!walk&&n.status==='FAILED')n.status='NORMAL'
   if(n.status==='FAILED'&&n.retry>S.t&&n.key===p[0]+','+p[1])return wait(a,'FAILED','UNREACHABLE')
@@ -5698,15 +5772,6 @@ const GroundNavigation=(()=>{
   const stuck=detectStuck(a,p),doorway=door(a),line=doors.get(doorway?.k)
   n.queue=line?.length||0
   if(!doorway)delete n.hold
-  if(line?.length&&line[0]!==a){
-   const target=n.slot143
-   if(target&&dist(a,target)>.35&&doorway.s*(doorway.z-18)<-4){
-    const move=computeSafeVelocity(a,target,Math.min(sp,3),obs)
-    if(move&&dist({x:move[0][0],y:move[0][1]},target)<dist(a,target))commit(a,...move)
-   }
-   n.last=S.t
-   return wait(a,'WAITING','WAITING_VALIDLY')
-  }
   if(line?.[0]===a)n.hold=true
   if(walk&&doorway&&Math.abs(doorway.x)>3.8&&Math.abs(doorway.z-18)<8&&
      dist(a,doorOf(doorway.k))>5&&!stuck){
@@ -6565,6 +6630,8 @@ function go(n,k,force){
   if(n.trip&&n.target===k)return;
   if(n.trip?.driver135||n.trip?.pick135||n.trip?.vehicle134&&n.trip.phase==='direct'){n.trip.parkNext=k;return}
   if(n.at===k&&!n.path.length){n.plan=k;if(force)n.lock=S.t+180;return}
+  delete n.pending148
+  if(Flow148.defer(n,k,force))return
   familyJoin7(n,k);const escort=familyAttached7(n).length>0;
   const origin=currentVenue(n),start=origin?accessOf(origin):[n.x,n.y],dest=accessOf(k),d=md(start,dest),choice=planTransit(start,dest,(S.w||0)>=2?{...n,vehiclePref:'transit'}:n);
   wardrobeDepart8(n,origin,k);restClear8(n);releaseTrip(n);mobilityInit();n.plan=k;n.target=k;n.at=null;
@@ -11185,7 +11252,7 @@ function mount(){
  `
  document.head.append(style)
  ui=document.createElement('details');ui.id='sky12'
- ui.innerHTML='<summary>☁ Hai thành phố · 14.7</summary><div>'+['Mặt đất','Trên mây','Đảo','Cư dân','Phi cơ','Tự do','Công trình','Thác nước','Rồng ngọc','Phượng hoàng','Thác mây'].map((l,k)=>'<button data-view="'+['ground','overview','island','npc','vehicle','free','building','falls','dragon','phoenix','cascade'][k]+'">'+l+'</button>').join('')+(VIEW?'':'<button id=skyContract>NPC đã chọn → làm việc 3 ngày</button>')+'<br><select id="skyPick" hidden></select><output id="skyRead"></output></div>'
+ ui.innerHTML='<summary>☁ Hai thành phố · 14.8</summary><div>'+['Mặt đất','Trên mây','Đảo','Cư dân','Phi cơ','Tự do','Công trình','Thác nước','Rồng ngọc','Phượng hoàng','Thác mây'].map((l,k)=>'<button data-view="'+['ground','overview','island','npc','vehicle','free','building','falls','dragon','phoenix','cascade'][k]+'">'+l+'</button>').join('')+(VIEW?'':'<button id=skyContract>NPC đã chọn → làm việc 3 ngày</button>')+'<br><select id="skyPick" hidden></select><output id="skyRead"></output></div>'
  stage.append(ui);ui.onclick=e=>{if(e.target.dataset.view)switchTo(e.target.dataset.view)}
  if(!VIEW)$('skyContract').onclick=()=>{
   const ok=migrateWorker(me())
