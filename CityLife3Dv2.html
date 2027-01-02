@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CityLife 3D 14.5 — Huấn luyện và khí hậu</title>
+<title>CityLife 3D 14.6 — Huấn luyện và khí hậu</title>
 
 <style>
 :root{--bg:#111f29;--card:#192b37;--ink:#e6edf0;--line:#344954;--accent:#70d2b3;--gold:#f6c66f;--go:#70d2b3;--muted:#9eb0b9;color-scheme:dark}
@@ -264,10 +264,24 @@ main.training11 #speed{pointer-events:none;opacity:.4}
 #pad136 #take142{background:#73e2cc;color:#103544}
 #yield142{grid-column:1/-1}
 @media(max-width:600px){#pad136.vehicle142{top:auto;bottom:4px;right:4px;max-height:95%;width:min(220px,90%)}}
+</style><style>#crowd146{position:absolute;z-index:8;left:10px;bottom:52px;color:#eff9f7;font:13px/1.4 system-ui;max-width:calc(100% - 66px);max-height:calc(100% - 62px);overflow:auto;overscroll-behavior:contain}
+#crowd146[hidden],#crowd146 [hidden]{display:none!important}
+#crowd146 :is(button,select){color:inherit;font:inherit;cursor:pointer;border:1px solid #41606a;background:#203d4a;border-radius:9px;padding:8px 10px;white-space:normal;min-height:36px}
+#crowd146 .badge146{background:#113539;border-color:#74d4ba;color:#acf9dc;box-shadow:0 3px 12px #0003;font-weight:700}
+#crowd146 .alert146{background:#542d21;border-color:#ffad69;color:#ffe3bf}
+#crowd146 .body146{width:min(306px,100%);background:#102632fa;border:1px solid #52747c;border-radius:14px;padding:10px;max-height:min(56dvh,430px);overflow:auto;margin-bottom:6px;overscroll-behavior:contain}
+#crowd146:has(.body146:not([hidden])) .badge146{display:none}
+#crowd146 header{position:static;display:flex;align-items:center;justify-content:space-between;padding:0;background:none;height:auto;margin-bottom:6px}
+#crowd146 p{white-space:pre-line;color:#a8e6db;margin:8px 0}
+#crowd146 :is(select,.view146,.rows146 button){width:100%}
+#crowd146 .view146{color:#112f32;background:#80dfc7;font-weight:700}
+#crowd146 .rows146 button{display:block;text-align:left;margin-top:6px}
+#crowd146 small{display:block;color:#c6dce4;font-size:12px}
+@media(max-width:600px){#crowd146{left:5px;bottom:44px;font-size:12px}}
 </style></head>
 <body>
 <main>
-<header id="topbar"><div class="brand"><div class="brand-mark">▥</div><div><strong>CityLife 3D · 14.5</strong><small>THÀNH PHỐ SỐNG</small></div></div>
+<header id="topbar"><div class="brand"><div class="brand-mark">▥</div><div><strong>CityLife 3D · 14.6</strong><small>THÀNH PHỐ SỐNG</small></div></div>
 <div class="top-metrics"><div class="top-metric"><small>THỜI GIAN</small><b id="hudClock">—</b></div><div class="top-metric"><small>NGÂN QUỸ</small><b id="hudFund">—</b></div><div class="top-metric"><small>CƯ DÂN</small><b id="hudPop">—</b></div><div class="top-metric wx"><small>THỜI TIẾT</small><b id="hudWx">—</b></div></div></header>
 <div id="stage"><div id="trainingOverlay11" hidden role="region" aria-label="Tiến độ huấn luyện NPC"><div class="train-card11"><div id="trainState11" class="train-state11">Đang huấn luyện · đồ họa đã dừng</div><h2>Huấn luyện NPC</h2><div class="train-head11"><strong id="trainPct11">0%</strong><span id="trainDays11">0 / 30 ngày</span></div><progress id="trainProgress11" max="43200" value="0" aria-label="Tiến độ huấn luyện"></progress><div class="train-detail11"><div><small>Thời gian mô phỏng</small><b id="trainClock11">—</b></div><div><small>Điều kiện khí hậu</small><b id="trainWx11">—</b></div><div><small>Tốc độ tính toán</small><b id="trainSpeed11">—</b></div></div><p>Đồ họa 3D/2D tạm dừng. NPC, giao thông, kinh tế và khí hậu vẫn được mô phỏng theo từng phút game.</p><button id="trainStop11" type="button">Dừng và giữ kết quả</button><small class="wx-sub11">Tự bật lại đồ họa khi hoàn tất hoặc dừng. Huấn luyện tạm ngưng khi ứng dụng ở nền.</small></div></div>
   <div id="stat"></div>
@@ -4178,6 +4192,140 @@ const Drive142=(()=>{
  return {mount,refresh,release,owns,command,report,active:()=>!!live}
 })()
 
+// Read-only entrance observations. Reset at world changes, not on panel close.
+const Crowd146=(()=>{
+ let state,at=-1,index,ref,groups=[],history=new Map(),people=new Map(),box,badge,body,selected,stamp
+ function reset(){
+  state=S;at=-1;ref=null;groups=[];history.clear();people.clear();stamp=null;selected=null
+ }
+ function crossing(a,from){
+  const t=a.trip,k=t?.phase==='enter'?a.target:t?.phase==='exit'?t.origin:null
+  if(!k||!isIndoor(k))return
+  if(state!==S)reset()
+  const z=worldLocal(k,...from)[1],end=worldLocal(k,a.x,a.y)[1]
+  if(t.phase==='enter'?z>=18&&end<18:z<=18&&end>18){
+   const h=history.get(k)
+   if(h){h.last=S.t;h.count++}
+  }
+ }
+ function sample(){
+  if(state!==S||S.t<at)reset()
+  if(at===S.t)return
+  const map=new Map(),seen=new Map(),now=S.t
+  at=now
+  const obstacles=staticObstacles8()
+  if(ref!==obstacles){
+   ref=obstacles;index=new Map()
+   for(const k of worldKeys())if(isIndoor(k)){
+    const [x,y]=doorOf(k)
+    gridAdd8(index,{k,x,y})
+   }
+  }
+  for(const n of S.npcs){
+   if(n.dead||n.away||n.trip?.phase==='on'||actorMode(n)!=='walk'||!Number.isFinite(n.x))continue
+   const phase=n.trip?.phase,goal=phase==='enter'?n.target:phase==='exit'?n.trip.origin:null
+   let near,dist=Infinity
+   for(const d of gridNear8(index,n.x,n.y,40)){
+    const dx=d.x-n.x,dy=d.y-n.y,dd=dx*dx+dy*dy
+    if(dd>1600||dd>=dist)continue
+    const [x,z]=worldLocal(d.k,n.x,n.y)
+    if(Math.abs(x)>29||z>48||z<(goal===d.k?7:18))continue
+    near=d;dist=dd
+   }
+   if(!near)continue
+   const k=near.k,dir=goal===k?phase:'',nav=n.navR||{}
+   let rec=people.get(n)
+   if(!rec||rec.k!==k||rec.dir!==dir)rec={k,dir,start:now,x:n.x,y:n.y,moved:now}
+   if(Math.hypot(rec.x-n.x,rec.y-n.y)>=2)Object.assign(rec,{x:n.x,y:n.y,moved:now})
+   seen.set(n,rec)
+   const order=dir&&nav.door===k?nav.order146:0
+   const action=dir?(dir==='enter'?'Vào':'Ra')+(order===1?' · đang giữ lượt':order?' · lượt '+order:' · qua cửa'):
+    phase==='wait'?'Đợi xe':n.chatSession?'Trò chuyện':n.localWalk?'Đi bộ tại chỗ':n.path?.length?(n.wait?'Đang nhường':'Đi ngang'):'Đứng gần cửa'
+   const rows=map.get(k)||[]
+   rows.push({n,dir,order,action,time:now-rec.start,still:now-rec.moved,failed:!!dir&&nav.status==='FAILED'})
+   map.set(k,rows)
+  }
+  people=seen;groups=[]
+  for(const [k,rows] of map){
+   const moving=rows.filter(r=>r.dir)
+   let h=history.get(k)
+   if(!moving.length){history.delete(k);h=null}
+   else if(!h){h={start:now,last:null,count:0};history.set(k,h)}
+   const delay=h?now-(h.last??h.start):0
+   const blocked=moving.some(r=>r.failed)||delay>=12&&moving.some(r=>r.time>=12)
+   if(rows.length<3&&!blocked)continue
+   const name=place(k)[2].replace(/^\S+\s+/,'')
+   const label=blocked?'Nghi kẹt cửa':moving.length>1?'Xếp hàng':moving.length?'Đang qua cửa':'Tập trung'
+   groups.push({k,name,rows:rows.sort((a,b)=>(a.order||999)-(b.order||999)||b.time-a.time),label,blocked,delay,h})
+  }
+  for(const k of history.keys())if(!map.has(k))history.delete(k)
+  groups.sort((a,b)=>Number(b.blocked)-Number(a.blocked)||b.rows.length-a.rows.length)
+ }
+ function mount(){
+  box=document.createElement('div');box.id='crowd146'
+  box.innerHTML='<button class="badge146" aria-expanded="false"></button><div class="body146" hidden><header><b>Lối ra vào</b><button aria-label="Đóng báo cáo">×</button></header><select aria-label="Chọn cửa"></select><p></p><button class="view146">Xem cửa</button><div class="rows146"></div></div>'
+  $('stage').append(box)
+  badge=box.firstElementChild;body=box.lastElementChild
+  const close=()=>{body.hidden=true;badge.setAttribute('aria-expanded','false');stamp=null}
+  badge.onclick=()=>{if(!body.hidden)return close();body.hidden=false;badge.setAttribute('aria-expanded','true');stamp=null;render()}
+  body.querySelector('header button').onclick=close
+  body.querySelector('select').onchange=e=>{selected=e.target.value;stamp=null;render()}
+  body.querySelector('.view146').onclick=()=>{if(selected)focusAt(...doorOf(selected),220)}
+  body.querySelector('.rows146').onclick=e=>{
+   const row=e.target.closest('button')
+   if(!row)return
+   const n=S.npcs.find(a=>a.id===Number(row.dataset.who))
+   if(!n)return
+   sel=n.id;$('navWho').value=n.id;focusAt(n.x,n.y,190);panel();close()
+  }
+  box.addEventListener('keydown',e=>{if(e.key==='Escape'){close();badge.focus()}})
+ }
+ function render(){
+  if(!box)mount()
+  box.hidden=$('stage').dataset.city==='overview'||sim9.training||!$('pad136')?.hidden
+  if(box.hidden)return
+  if(state!==S||at<0)sample()
+  if(stamp===at){box.hidden=!groups.length;return}
+  stamp=at
+  const first=groups[0]
+  box.hidden=!first&&body.hidden
+  if(!first){
+   body.hidden=true;box.hidden=true;badge.setAttribute('aria-expanded','false');return
+  }
+  badge.textContent=first.label+' · '+first.name+' · '+first.rows.length+' người'+(groups.length>1?'  +'+(groups.length-1):'')
+  badge.classList.toggle('alert146',first.blocked)
+  if(body.hidden)return
+  const group=groups.find(g=>g.k===selected)||first
+  selected=group.k
+  const pick=body.querySelector('select')
+  const hash=groups.map(g=>g.k+g.rows.length+g.label).join('|')
+  if(hash!==pick.dataset.hash){
+   pick.replaceChildren(...groups.map(g=>new Option(g.name+' · '+g.rows.length+' · '+g.label,g.k)))
+   pick.dataset.hash=hash
+  }
+  pick.value=selected
+  const {rows,h,delay}=group
+  const count=dir=>rows.filter(r=>r.dir===dir).length
+  body.querySelector('p').textContent='Vào '+count('enter')+' · Ra '+count('exit')+' · Gần cửa '+count('')+'\n'+
+   (!h?'Chưa thấy yêu cầu qua cửa.':rows.some(r=>r.failed)?'Có người chưa tìm được lối đi.':
+    (h.count?'Lượt gần nhất cách đây ':'Chưa ai qua trong ')+delay+' phút mô phỏng.')
+  const list=body.querySelector('.rows146')
+  const ids=rows.map(r=>r.n.id).join(',')
+  if(ids!==list.dataset.ids){
+   list.replaceChildren(...rows.map(r=>{
+    const b=document.createElement('button');b.dataset.who=r.n.id;b.innerHTML='<strong></strong><small></small>';return b
+   }))
+   list.dataset.ids=ids
+  }
+  rows.forEach((r,i)=>{
+   const b=list.children[i]
+   b.firstChild.textContent=r.n.name+' · '+(r.failed?'Không có lối':r.action)
+   b.lastChild.textContent='Ở đây '+r.time+' phút · Ít di chuyển '+r.still+' phút'
+  })
+ }
+ return {sample,crossing,render,groups:()=>groups}
+})()
+
 const Manual136=(()=>{
  let box,launch,pick,info,take,live,leg,world,origin,last,held,pending,ask,message,stamp,oldSpeed
  const dirs={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}
@@ -4534,7 +4682,7 @@ const Eye139=(()=>{
  return {mount,frame,aim,close,get external(){return external},get person(){return who},guest}
 })()
 
-function draw(){Eye139.frame();View127.draw();Manual136.refresh()}
+function draw(){Eye139.frame();View127.draw();Manual136.refresh();Crowd146.render()}
 
 function drawSingle(before){
   if(sim9.training)return;
@@ -4847,6 +4995,8 @@ const GroundNavigation=(()=>{
   const t=a.trip,k=t?.phase==='exit'?t.origin:t?.phase==='enter'?a.target:null
   if(!k||!isIndoor(k)||!a.path?.length)return
   const [x,z]=worldLocal(k,a.x,a.y),s=t.phase==='exit'?1:-1
+  // An entrant already through the vestibule must not queue outside again.
+  if(s===-1&&z<=10.1&&a.path.length<=2)return
   if(s===1&&z<0&&Math.abs(x)>5)return
   if(Math.abs(x)>22||s*(z-18)>9||Math.abs(z-18)>24)return
   return {k,x,z,s}
@@ -4868,7 +5018,7 @@ const GroundNavigation=(()=>{
     if(n.door!==d.k){delete n.hold;n.door=d.k;n.since=time}
     const q=doors.get(d.k)||[]
     q.push(a);doors.set(d.k,q)
-   }else if(a.navR){delete a.navR.door;delete a.navR.hold;delete a.navR.slot143}
+   }else if(a.navR){delete a.navR.door;delete a.navR.hold;delete a.navR.slot143;delete a.navR.order146;delete a.navR.called146}
    const key=gridKey8(a.x,a.y)
    heat.set(key,(heat.get(key)||0)+(a.wait?5:1))
   }
@@ -4880,21 +5030,45 @@ const GroundNavigation=(()=>{
    }
    line.sort((a,b)=>priority(a)-priority(b)||a.navR.since-b.navR.since||
     dist(a,doorOf(a.navR.door))-dist(b,doorOf(b.navR.door))||rank(a).localeCompare(rank(b)))
+   // A waiting row may separate the caller from the threshold. Call the
+   // oldest person with a clear approach, never displacing someone crossing.
+   if(line.length>1&&priority(line[0])!==0&&door(line[0]).s*(door(line[0]).z-18)<-4){
+    const open=line.findIndex(a=>{
+     const d=door(a)
+     if(d.s!==-1||d.z<22||d.z>38||Math.abs(d.x)>14)return false
+     const q=doorOf(d.k)
+     return validateMovement(a,q,q,0,obstacles(a,dist(a,q)))
+    })
+    if(open>0&&(!line[0].navR.hold||S.t-line[0].navR.called146>=8)){
+     line.unshift(line.splice(open,1)[0])
+    }
+   }
    const slots=new Set()
    for(const [i,a] of line.entries()){
     const d=door(a),n=a.navR
+    if(!i){
+     if(!n.hold||n.called146==null)n.called146=S.t
+     // The approach point can already be behind a loaded or displaced visitor.
+     const q=doorOf(d.k)
+     if(d.s===-1&&a.path.length>1&&dist({x:a.path[1][0],y:a.path[1][1]},q)<.01&&
+       d.z>=18&&d.z<=38&&validateMovement(a,q,q,0,obstacles(a,dist(a,q))))a.path.shift()
+    }
     n.hold=i===0
+    n.order146=i+1
     delete n.slot143
     if(!i)continue
     // Keep the central aisle free for traffic in either direction.
     const sign=d.x<0?-1:1
-    for(const x of [7*sign,-7*sign,13*sign,-13*sign,19*sign,-19*sign]){
-     const id=d.s+':'+x
+    const sites=[]
+    for(const z of (d.s>0?[7,1]:[30,36]))for(const x of [7*sign,-7*sign,13*sign,-13*sign,19*sign,-19*sign]){
+     const id=z+':'+x
      if(slots.has(id)||Math.abs(x)>specFor(d.k).w/2-4)continue
-     const q=localWorld(d.k,x,d.s>0?7:31)
+     const q=localWorld(d.k,x,z)
      if(gridNear8(ref.grid,...q,9).some(o=>dist(o,q)<o.r+2.7))continue
-     slots.add(id);n.slot143=q;break
+     sites.push({id,q,score:dist(a,q)})
     }
+    const site=sites.sort((a,b)=>a.score-b.score)[0]
+    if(site){slots.add(site.id);n.slot143=site.q}
    }
   }
   for(const k of S.kids||[]){const f=k.follow7;if(f?.visible)gridAdd8(grid,{x:f.x,y:f.y,child:true,guardian:f.guardian,id:k.id})}
@@ -4960,6 +5134,7 @@ const GroundNavigation=(()=>{
    gridAdd8(grid,a)
   }
   recordPedMotion8(a,before)
+  Crowd146.crossing(a,before)
  }
  // Project short local corridors and compare clear distance before committing.
  function scan129(a,p,sp,obs){
@@ -5587,6 +5762,22 @@ const GroundNavigation=(()=>{
   }
   const advance=()=>{
    path.shift();if(m?.release){locks.delete(a.junction);a.junction=null}
+   if(a.trip?.phase==='enter'&&path.length===2&&isIndoor(a.target)&&specFor(a.target).style==='home'){
+    const k=a.target,[x,z]=worldLocal(k,a.x,a.y)
+    if(Math.abs(z-10)<.1&&Math.abs(x)<1){
+     const area=obstacles(a,38)
+     const dest=path[1]
+     if(!validateMovement(a,dest,dest,0,area)){
+      const {w,d}=specFor(k)
+      const side=a.id%2?-1:1
+      search:for(const u of [22,15,8])for(const s of [side,-side])for(const v of [-13,-6,1,7]){
+       if(u>w/2-5||v<23-d)continue
+       const q=localWorld(k,s*u,v)
+       if(validateMovement(a,q,q,0,area)){path.splice(0,2,q);break search}
+      }
+     }
+    }
+   }
    if(n.recoveryKey){metrics().recovered++;delete n.recoveryKey}
    n.tries=0;n.key=null;n.status='NORMAL';n.reason='';a.wait=false
    if(!path.length){n.recoveries=0;metrics().done++;metrics().minutes+=S.t-n.leg+1;delete n.leg}
@@ -5746,7 +5937,7 @@ const GroundNavigation=(()=>{
   body(a,'#ffffff')
   for(const [v,color] of [[n.desired,'#ffcc66'],[n.velocity,'#42df94']])if(v)line(a.x,a.y,a.x+v[0]*2,a.y+v[1]*2,color,1.6)
   $('navRead').textContent=[a.name,n.status,n.helped!=null?'Đã nhường đường theo lời gọi của NPC '+n.helped:'',n.reason==='CROWD'?'Chờ đám đông giải tỏa':n.reason,n.crowd?'Lần quan sát gần nhất · '+n.crowd.size+' người đứng yên · phút '+n.crowd.at+' · Đổi đường '+(n.diversions||0)+' lần':'','Chờ '+(n.wait||0)+' phút · Hàng '+(n.queue||0),m?'\nToàn thành phố · '+m.done+' chặng · '+m.failed+' lỗi · '+m.retries+' lần thử lại\n'+
-   'Đã chặn '+m.attempts+' · Tiếp xúc '+m.overlaps+' · Kẹt '+m.stuck+' · Thoát '+m.recovered+
+   'Đã chặn '+m.attempts+' · Tiếp xúc '+m.overlaps+' · Lần xử lý kẹt (tích lũy) '+m.stuck+' · Thoát '+m.recovered+
    '\nYêu cầu nhường đường '+(m.calls||0)+' · Phản hồi '+(m.responses||0)+'\nCPU '+(m.ms/Math.max(1,m.steps)).toFixed(3)+' ms/lượt · '+(m.minutes/Math.max(1,m.done)).toFixed(1)+' phút/chặng':''].join(' ')
  }
  // Shift the centreline to the right, intersecting the two offsets at bends.
@@ -9369,7 +9560,7 @@ function tickCache9(name,run){
   if(!Object.prototype.hasOwnProperty.call(sim9.cache,name))sim9.cache[name]=run();
   return sim9.cache[name]
 }
-function tick(){sim9.inTick=true;sim9.key='';sim9.cache=null;sim9.accounts=null;try{tickCore9()}finally{sim9.inTick=false;sim9.cache=null;sim9.accounts=null}}
+function tick(){sim9.inTick=true;sim9.key='';sim9.cache=null;sim9.accounts=null;try{tickCore9();Crowd146.sample()}finally{sim9.inTick=false;sim9.cache=null;sim9.accounts=null}}
 function linesForCity(){return tickCache9('lines',linesCore9)}
 function trafficNetwork7(){return tickCache9('traffic',trafficCore9)}
 function natureLayout(){return tickCache9('nature',natureCore9)}
@@ -10985,7 +11176,7 @@ function mount(){
  `
  document.head.append(style)
  ui=document.createElement('details');ui.id='sky12'
- ui.innerHTML='<summary>☁ Hai thành phố · 14.5</summary><div>'+['Mặt đất','Trên mây','Đảo','Cư dân','Phi cơ','Tự do','Công trình','Thác nước','Rồng ngọc','Phượng hoàng','Thác mây'].map((l,k)=>'<button data-view="'+['ground','overview','island','npc','vehicle','free','building','falls','dragon','phoenix','cascade'][k]+'">'+l+'</button>').join('')+(VIEW?'':'<button id=skyContract>NPC đã chọn → làm việc 3 ngày</button>')+'<br><select id="skyPick" hidden></select><output id="skyRead"></output></div>'
+ ui.innerHTML='<summary>☁ Hai thành phố · 14.6</summary><div>'+['Mặt đất','Trên mây','Đảo','Cư dân','Phi cơ','Tự do','Công trình','Thác nước','Rồng ngọc','Phượng hoàng','Thác mây'].map((l,k)=>'<button data-view="'+['ground','overview','island','npc','vehicle','free','building','falls','dragon','phoenix','cascade'][k]+'">'+l+'</button>').join('')+(VIEW?'':'<button id=skyContract>NPC đã chọn → làm việc 3 ngày</button>')+'<br><select id="skyPick" hidden></select><output id="skyRead"></output></div>'
  stage.append(ui);ui.onclick=e=>{if(e.target.dataset.view)switchTo(e.target.dataset.view)}
  if(!VIEW)$('skyContract').onclick=()=>{
   const ok=migrateWorker(me())
