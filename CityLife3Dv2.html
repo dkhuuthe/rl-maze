@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CityLife 3D 14.4 — Huấn luyện và khí hậu</title>
+<title>CityLife 3D 14.5 — Huấn luyện và khí hậu</title>
 
 <style>
 :root{--bg:#111f29;--card:#192b37;--ink:#e6edf0;--line:#344954;--accent:#70d2b3;--gold:#f6c66f;--go:#70d2b3;--muted:#9eb0b9;color-scheme:dark}
@@ -267,7 +267,7 @@ main.training11 #speed{pointer-events:none;opacity:.4}
 </style></head>
 <body>
 <main>
-<header id="topbar"><div class="brand"><div class="brand-mark">▥</div><div><strong>CityLife 3D · 14.4</strong><small>THÀNH PHỐ SỐNG</small></div></div>
+<header id="topbar"><div class="brand"><div class="brand-mark">▥</div><div><strong>CityLife 3D · 14.5</strong><small>THÀNH PHỐ SỐNG</small></div></div>
 <div class="top-metrics"><div class="top-metric"><small>THỜI GIAN</small><b id="hudClock">—</b></div><div class="top-metric"><small>NGÂN QUỸ</small><b id="hudFund">—</b></div><div class="top-metric"><small>CƯ DÂN</small><b id="hudPop">—</b></div><div class="top-metric wx"><small>THỜI TIẾT</small><b id="hudWx">—</b></div></div></header>
 <div id="stage"><div id="trainingOverlay11" hidden role="region" aria-label="Tiến độ huấn luyện NPC"><div class="train-card11"><div id="trainState11" class="train-state11">Đang huấn luyện · đồ họa đã dừng</div><h2>Huấn luyện NPC</h2><div class="train-head11"><strong id="trainPct11">0%</strong><span id="trainDays11">0 / 30 ngày</span></div><progress id="trainProgress11" max="43200" value="0" aria-label="Tiến độ huấn luyện"></progress><div class="train-detail11"><div><small>Thời gian mô phỏng</small><b id="trainClock11">—</b></div><div><small>Điều kiện khí hậu</small><b id="trainWx11">—</b></div><div><small>Tốc độ tính toán</small><b id="trainSpeed11">—</b></div></div><p>Đồ họa 3D/2D tạm dừng. NPC, giao thông, kinh tế và khí hậu vẫn được mô phỏng theo từng phút game.</p><button id="trainStop11" type="button">Dừng và giữ kết quả</button><small class="wx-sub11">Tự bật lại đồ họa khi hoàn tất hoặc dừng. Huấn luyện tạm ngưng khi ứng dụng ở nền.</small></div></div>
   <div id="stat"></div>
@@ -297,7 +297,7 @@ main.training11 #speed{pointer-events:none;opacity:.4}
   <section><div id="planControls"><h2>Định hướng phát triển</h2><div id="strategyChoices"></div><p class="muted" id="strategyNote"></p><h3>Phương án gợi ý</h3><div id="recommendations"></div><h3>Đề xuất dự án</h3><label for="planProject">Loại công trình / hạ tầng</label><select id="planProject"></select><label id="planZoneLabel" for="planDistrict">Khu vực</label><select id="planDistrict"></select><label for="planPriority">Mức ưu tiên</label><select id="planPriority"><option value="3">Khẩn cấp</option><option value="2" selected>Cao</option><option value="1">Bình thường</option><option value="0">Thấp</option></select><div id="planPreview"></div><div class="decision-row"><button id="planSend" class="primary4">Gửi hội đồng</button><button id="planView">Xem khu vực</button></div></div></section><section><h2>Phân bố dịch vụ theo khu</h2><div id="zoneReport"></div></section><section id="cityBox"><h2>Chính sách & hoạt động</h2><div id="city"></div></section><section><h2>Mạng lưới phục vụ</h2><div id="networkReport"></div></section><section><h2>Sinh thái & nhận nuôi</h2><div id="animalReport"></div></section>
 </div>
 <section><h2>Nhà ở &amp; đất đai</h2><div class="house-form"><label>Khu quy hoạch<select id="houseZone"></select></label><label>Phương án<select id="houseProject"><option value="row">Xây nhà liền kề</option><option value="land">Chia lô đất trống</option><option value="build">Xây nhà trên đất công</option></select></label><label>Ưu tiên<select id="housePriority"><option value="2">Cao</option><option value="3">Khẩn cấp</option><option value="1">Thông thường</option></select></label><button id="houseProposal" class="primary4">Gửi hội đồng</button></div><p id="houseQuote" class="industry-note"></p><div class="house-filter"><label>Khu vực<select id="houseFilter"><option value="all">Toàn thành phố</option><option value="C">Trung tâm</option><option value="N">Bắc</option><option value="S">Nam</option><option value="E">Đông</option><option value="W">Tây</option></select></label><label>Tài sản<select id="houseKind"><option value="all">Tất cả</option><option value="open">Có thể giao dịch</option><option value="house">Nhà</option><option value="land">Đất</option><option value="mine">Của hộ đã chọn</option></select></label></div><div id="housingReport"></div></section>
-<section><h2>Picnic &amp; hiking</h2><label class="nature-label">Hình thức chuyến đi<select id="natureGroup"><option value="solo">Một mình</option><option value="family">Cùng gia đình</option><option value="friends">Cùng bạn bè</option></select></label><div id="natureReport"></div></section><section><div id="techReport"><h2>Kinh tế công nghệ cao</h2><div id="techMetrics10"></div><div class="line-card tech-form10"><h3>Đề xuất khu sản xuất công nghệ</h3><label>Loại khu<select id="techType10"></select></label><label>Khu vực<select id="techZone10"></select></label><label>Mức ưu tiên<select id="techPriority10"><option value="3">Khẩn cấp</option><option value="2" selected>Cao</option><option value="1">Bình thường</option><option value="0">Thấp</option></select></label><div id="techQuote10"></div><div class="tech-actions10"><button id="techSend10" type="button">Gửi hội đồng</button><button id="techView10" type="button">Xem khu vực</button></div></div><label class="gfx-check"><input id="techAuto10" type="checkbox" checked>Tự tuyển ứng viên mới và đề xuất đào tạo</label><label class="gfx-label">Thuế lợi nhuận của doanh nghiệp công nghệ<select id="techTax10"><option value="10">10%</option><option value="15">15%</option><option value="18" selected>18%</option><option value="22">22%</option><option value="25">25%</option></select></label><button id="techCancel10" hidden>Hủy đăng ký đào tạo của NPC hiện tại</button><div id="techCards10"></div><div id="techHistory10"></div></div></section><section><div id="weatherReport11"><h2>Thời tiết mô phỏng</h2><p class="wx-sub11">Khí hậu game theo mùa và chu kỳ ngày đêm. Cập nhật mỗi 15 phút game, không lấy dữ liệu thời tiết thực.</p><div id="weatherNow11" class="wx-grid11"></div><div id="weatherWarn11" class="wx-warning11"></div><h3>Dự báo 24 giờ game</h3><div id="weatherForecast11" class="wx-forecast11"></div><div class="line-card"><label class="gfx-label">Điều kiện thời tiết<select id="weatherMode11"><option value="-1">Tự động theo mô hình</option><option value="0">Nắng · 3 giờ</option><option value="1">Nhiều mây · 3 giờ</option><option value="2">Mưa · 3 giờ</option><option value="3">Bão · 3 giờ</option></select></label><button id="weatherApply11">Áp dụng điều kiện</button></div><h3>Ảnh hưởng kinh tế và hạ tầng</h3><div id="weatherImpact11" class="wx-grid11"></div><p class="wx-sub11">Ruộng dùng lượng mưa, nắng, nhiệt độ và độ ẩm đất ngày trước. Chi phí bảo trì đường tăng sau mưa lớn và bão.</p><h3>7 ngày gần nhất</h3><div id="weatherHistory11"></div></div></section><section><div id="gfxSettings"><h2>Đồ họa &amp; hiệu năng</h2><details><summary>Hiệu năng · Trên mây</summary><div id="metrics125" style="white-space:pre-line"></div></details><details id="navPanel"><summary>Điều hướng · Mặt đất</summary>
+<section><h2>Công viên và dã ngoại</h2><label class="nature-label">Hình thức chuyến đi<select id="natureGroup"><option value="solo">Một mình</option><option value="family">Cùng gia đình</option><option value="friends">Cùng bạn bè</option></select></label><div id="natureReport"></div></section><section><div id="techReport"><h2>Kinh tế công nghệ cao</h2><div id="techMetrics10"></div><div class="line-card tech-form10"><h3>Đề xuất khu sản xuất công nghệ</h3><label>Loại khu<select id="techType10"></select></label><label>Khu vực<select id="techZone10"></select></label><label>Mức ưu tiên<select id="techPriority10"><option value="3">Khẩn cấp</option><option value="2" selected>Cao</option><option value="1">Bình thường</option><option value="0">Thấp</option></select></label><div id="techQuote10"></div><div class="tech-actions10"><button id="techSend10" type="button">Gửi hội đồng</button><button id="techView10" type="button">Xem khu vực</button></div></div><label class="gfx-check"><input id="techAuto10" type="checkbox" checked>Tự tuyển ứng viên mới và đề xuất đào tạo</label><label class="gfx-label">Thuế lợi nhuận của doanh nghiệp công nghệ<select id="techTax10"><option value="10">10%</option><option value="15">15%</option><option value="18" selected>18%</option><option value="22">22%</option><option value="25">25%</option></select></label><button id="techCancel10" hidden>Hủy đăng ký đào tạo của NPC hiện tại</button><div id="techCards10"></div><div id="techHistory10"></div></div></section><section><div id="weatherReport11"><h2>Thời tiết mô phỏng</h2><p class="wx-sub11">Khí hậu game theo mùa và chu kỳ ngày đêm. Cập nhật mỗi 15 phút game, không lấy dữ liệu thời tiết thực.</p><div id="weatherNow11" class="wx-grid11"></div><div id="weatherWarn11" class="wx-warning11"></div><h3>Dự báo 24 giờ game</h3><div id="weatherForecast11" class="wx-forecast11"></div><div class="line-card"><label class="gfx-label">Điều kiện thời tiết<select id="weatherMode11"><option value="-1">Tự động theo mô hình</option><option value="0">Nắng · 3 giờ</option><option value="1">Nhiều mây · 3 giờ</option><option value="2">Mưa · 3 giờ</option><option value="3">Bão · 3 giờ</option></select></label><button id="weatherApply11">Áp dụng điều kiện</button></div><h3>Ảnh hưởng kinh tế và hạ tầng</h3><div id="weatherImpact11" class="wx-grid11"></div><p class="wx-sub11">Ruộng dùng lượng mưa, nắng, nhiệt độ và độ ẩm đất ngày trước. Chi phí bảo trì đường tăng sau mưa lớn và bão.</p><h3>7 ngày gần nhất</h3><div id="weatherHistory11"></div></div></section><section><div id="gfxSettings"><h2>Đồ họa &amp; hiệu năng</h2><details><summary>Hiệu năng · Trên mây</summary><div id="metrics125" style="white-space:pre-line"></div></details><details id="navPanel"><summary>Điều hướng · Mặt đất</summary>
 <label>Mã cư dân <input id="navWho" type="number" min="0" value="0" style="width:6em"></label>
 <canvas id="navMap" width="320" height="250" style="width:100%;display:block;background:#102635"></canvas>
 <div id="navRead" style="white-space:pre-wrap"></div>
@@ -739,11 +739,166 @@ let S,fast=false;
 // Developmental component of UnifiedNPCAI. No timers or renderer dependencies.
 // World coordinates for the court, entrance and activity stations.
 function esc144(t){const el=document.createElement('span');el.textContent=t;return el.innerHTML}
+// Two public extensions on the far bank. Coordinates are relative to their bridge.
+const Green145=(()=>{
+ const large=k=>k==='nature:park'||k==='nature:eco'
+ const zones=[[72,-48],[-72,48],[72,48],[-48,-48]]
+ const colors=[0x368d85,0xb7d675,0xdc9162,0x92bd65]
+ function path(b,y){
+  const x=riverX(b,y)
+  return [[b.x0-19,y],[b.x0-49,y],[x+70,y],[x-70,y],[x-245,y]]
+ }
+ function blend(x,y,b){
+  let value=1
+  const ys=natureBridgeYs(b)
+  for(const z of [ys[0],ys[2]]){
+   const edge=Math.max(Math.abs(x-riverX(b,z)+245)-150,Math.abs(y-z)-100)
+   value=Math.min(value,Math.max(0,(edge-75)/85))
+  }
+  return value
+ }
+ function stations(k){
+  const [cx,cy]=natureLayout().sites[k].center
+  return Array.from({length:32},(_,i)=>{
+   const [u,v]=zones[i%4],j=Math.floor(i/4)
+   return [cx+u+(j%4-1.5)*17,cy+v+(j<4?-12:12)]
+  })
+ }
+ function available(k){
+  return 32-S.npcs.filter(n=>!n.dead&&!n.away&&(n.outing5?.site===k&&n.outing5.phase!=='return'||n.at===k)).length
+ }
+ function enter(n,k){
+  const a=natureLayout().sites[k],r=Leisure144.reserve(n,k)
+  if(!r)return []
+  const q=stations(k)[r.slot],z=a.center[1]+zones[r.slot%4][1]
+  return [...a.points.slice(1).map(p=>p.slice()),[a.center[0],z],[q[0],z],q]
+ }
+ function leave(n,k){
+  const a=natureLayout().sites[k],[cx,cy]=a.center
+  delete n.play144
+  if(n.x>cx+140||Math.abs(n.y-cy)>100)return null
+  const z=Math.abs(n.y-cy)<9?cy:cy+Math.sign(n.y-cy)*(Math.abs(n.y-cy)>74?80:48)
+  return [[n.x,z],[cx,z],[cx,cy],...a.points.slice(0,-1).reverse().map(p=>p.slice())]
+ }
+ // Walk a garden loop along the outer promenade, using the ordinary movement tick.
+ function stroll(n,r){
+  if(n.outing5?.phase!=='visit'||r.slot%4===3||r.finished145)return false
+  const [cx,cy]=natureLayout().sites[r.k].center
+  const [u,v]=zones[r.slot%4],sx=Math.sign(u),sz=Math.sign(v)
+  if(!r.loop145){
+   if(S.t-n.outing5.arrived<30+Math.floor(r.slot/4)*4)return false
+   const [x,y]=stations(r.k)[r.slot]
+   r.loop145=[[x,cy+v],[cx+122*sx,cy+v],[cx+122*sx,cy+80*sz],
+    [cx,cy+80*sz],[cx,cy+v],[x,cy+v],[x,y]]
+   r.walkStart=S.t
+  }
+  n.localWalk=true
+  GroundNavigation.update(n,r.loop145,3.6,trafficActors())
+  if(!r.loop145.length){
+   Career124.event(n,'Dạo quanh vườn',r.k,S.t-r.walkStart,'completed')
+   r.finished145=true;delete r.loop145;r.start=S.t
+  }
+  return true
+ }
+ function draw(q,a){
+  const eco=a.key==='nature:eco'
+  q.name=a.key
+  const slab=(x,z,w,d,c,y=.32)=>box(w,.22,d,c,x,y,z,q)
+  const oval=(x,z,r,s,c,y=.5)=>{
+   const m=mesh(new T.CircleGeometry(r,32),c,x,y,z,q)
+   m.rotation.x=-Math.PI/2;m.scale.y=s/r
+  }
+  slab(0,0,300,200,eco?0x83b474:0xa2c96d,.04)
+  for(const d of [-1,1]){
+   slab(0,d*80,252,8,0xe6d2a6)
+   slab(d*122,0,8,158,0xe6d2a6)
+   slab(0,d*48,246,10,0xe6d2a6)
+  }
+  slab(0,0,13,160,0xf4e4c0)
+  slab(0,0,300,14,0xf4e4c0)
+  oval(0,0,19,19,0xeed7ad,1)
+  oval(0,0,14,14,0xf9edd1,1.04)
+  const X=eco?-110:-108
+  oval(X,-46,27,26,0xe3d9a9)
+  oval(X,-46,24,23,0x4aa4b1,.58)
+  oval(X-2,-45,19,18,0x3b96a6,.61)
+  for(let i=0;i<7;i++)oval(X+14*Math.cos(i),-46+16*Math.sin(i),2,1.45,0x95c965,.7)
+  // Small boardwalk over the lily pond.
+  slab(-122,-46,9,48,0xb88a5c,.91)
+  for(let j=-6;j<=6;j++)slab(-122,-46+j*3.5,9,.35,0x8e644c,1.04)
+  for(const [i,[x,z]] of zones.entries()){
+   slab(x,z,76,45,eco&&i!==0?0xa6cc75:colors[i],.34)
+   slab(x,z,78,7,0xe5d3a9,.5)
+   for(const d of [-1,1]){
+    if(i===3){
+     for(let j=-1;j<=1;j+=2){
+      slab(x+17*j,z+d*12,29,14,j===d?0xc85e54:0x5197b3,.57)
+      for(const m of [-11,11])slab(x+17*j+m,z+d*12,.9,14,0xffebbd,.72)
+     }
+    }else if(i===1||eco&&i===2){
+     for(const off of [-25.5,-8.5,8.5,25.5])oval(x+off,z+d*12,6,6,0xffedc8,.57)
+    }else{
+     slab(x,z+d*20,70,.75,0xfff4d7,.6)
+     for(const off of [-35,0,35])slab(x+off,z+d*12,.75,16,0xfff4d7,.6)
+    }
+   }
+  }
+  // Flower beds, canopy trees and seating are outside all activity lanes.
+  for(const d of [-1,1]){
+   for(let i=-4;i<=4;i++)if(i!==0&&(d<0||i%2===0))tree(q,i*32,d*94)
+   for(const z of [-64,-23,29,67])tree(q,d*141,z)
+   for(const z of [-33,32]){
+    slab(d*16,z,9,23,0x548252)
+    for(let j=-2;j<=2;j++)mesh(new T.SphereGeometry(2.8,6,4),j%2?0xffca69:0xf68b9d,d*16,2,z+j*4,q)
+   }
+   for(const x of [-72,72]){
+    box(22,2,5,0x995939,x,3,d*15,q)
+    box(22,5,1,0xc5804d,x,5,d*17,q)
+   }
+  }
+  if(eco){
+   // Curving beds of wildflowers on the strips between lawns and paths.
+   const blooms=[]
+   for(const d of [-1,1])for(const sign of [-1,1])for(let i=0;i<9;i++){
+    const x=sign*(29+10*i),z=d*(22+2*Math.sin(i*.9))
+    if(sign<0&&d<0&&i>4)continue
+    oval(x,z,7,3.3,0x518a62,.46)
+    for(let j=0;j<4;j++)blooms.push([x+j*2-3,1.3+(i+j)%3*.4,z+Math.cos(i+j)*1.4])
+   }
+   const flowers=new T.InstancedMesh(new T.SphereGeometry(1.5,5,4),new T.MeshLambertMaterial(),blooms.length)
+   blooms.forEach(([x,y,z],i)=>{
+    flowers.setMatrixAt(i,new T.Matrix4().makeTranslation(x,y,z))
+    flowers.setColorAt(i,new T.Color([0xff97ae,0xffec93,0xf8caff,0xfff4df][Math.floor(i/6)%4]))
+   })
+   q.add(flowers)
+   for(const d of [-1,1])for(const x of [-109,-87,100,115]){
+    const shrub=mesh(new T.SphereGeometry(7,7,6),0x3a8764,x,4,d*93,q)
+    shrub.scale.y=1.7
+   }
+  }
+  for(const x of [-50,50]){
+   for(const d of [-1,1])box(1.2,19,1.2,0x695042,x,9,-89+d*4,q)
+   mesh(new T.ConeGeometry(15,8,8),eco?0x327d76:0xe18a46,x,22,-89,q)
+  }
+  const name=sprite(a.data.title,38,q);name.position.z=-72;name.scale.set(102,13,1)
+ }
+ function map(a,rect,dot){
+  const [x,y]=a.center
+  rect(x-150,y-100,300,200,'#92bf73')
+  for(const z of [-80,-48,0,48,80])rect(x-125,y+z-4,250,8,'#ead4a9')
+  for(const u of [-122,0,122])rect(x+u-4,y-80,8,160,'#ead4a9')
+  zones.forEach(([u,v],i)=>rect(x+u-38,y+v-22,76,44,'#'+colors[i].toString(16)))
+  dot(x-108,y-46,0,24,'#439faa')
+ }
+ return {large,path,blend,stations,enter,leave,available,draw,map,stroll}
+})()
+
 const Leisure144=(()=>{
- const supports=k=>!!k&&['park','eco','square'].includes(kind(k))
- const names=['Nhảy dây','Tập bóng','Thể dục']
+ const supports=k=>Green145.large(k)||!!k&&['park','eco','square'].includes(kind(k))
+ const names=['Nhảy dây','Tập bóng','Thể dục','Picnic trên cỏ']
  function point(k,x,z){const p=place(k);return [p[0]+52+x,p[1]+45+z]}
  function stations(k){
+  if(Green145.large(k))return Green145.stations(k)
   const start=kind(k)==='square'?-25:-38
   return [20,30].flatMap(z=>[0,1,2,3].map(i=>point(k,start+i*11,z)))
  }
@@ -751,9 +906,9 @@ const Leisure144=(()=>{
   if(n.play144?.k===k)return n.play144
   const busy=new Set(S.npcs.filter(p=>p!==n&&!p.dead&&!p.away&&p.play144?.k===k&&(p.at===k||p.target===k&&p.trip?.phase==='enter')).map(p=>p.play144.slot))
   // Fill the row farthest from the entrance first.
-  const slot=[0,1,2,3,4,5,6,7].find(i=>!busy.has(i))
+  const slot=Array.from({length:Green145.large(k)?32:8},(_,i)=>i).find(i=>!busy.has(i))
   if(slot==null)return null
-  return n.play144={k,slot,activity:n.id%3}
+  return n.play144={k,slot,activity:Green145.large(k)?slot%4:n.id%3}
  }
  function approach(n,k){
   const r=reserve(n,k)
@@ -770,16 +925,17 @@ const Leisure144=(()=>{
  function active(n){
   const r=n.play144
   return r&&r.k===n.at&&!n.trip&&!n.away&&!n.dead&&!n.sick&&!n.chatSession&&!n.petPending&&
-   !(workTime()&&workplace(n)===n.at)&&r.start!=null&&!r.path?.length
+   !(workTime()&&workplace(n)===n.at)&&r.start!=null&&!r.path?.length&&!r.loop145?.length
  }
  function idle(n){
   const k=n.at
   if(!supports(k)||n.trip||n.away||n.chatSession||n.petPending)return
   const r=reserve(n,k)
   if(!r){go(n,n.home,true);return}
+  if(Green145.large(k)&&Green145.stroll(n,r))return
   const q=stations(k)[r.slot]
   if(Math.hypot(n.x-q[0],n.y-q[1])>.4){
-   r.path??=approach(n,k)
+   r.path??=Green145.large(k)?[q]:approach(n,k)
    n.localWalk=true
    GroundNavigation.update(n,r.path,2.6,trafficActors())
    if(!r.path.length)delete r.path
@@ -790,17 +946,21 @@ const Leisure144=(()=>{
   if(!active(n))return
   if(S.t-r.start>=20){
    Career124.event(n,names[r.activity],k,20,'completed')
-   r.activity=(r.activity+1)%3;r.start=S.t
+   if(r.activity!==3)r.activity=(r.activity+1)%3;r.start=S.t
   }
  }
- function title(n){return active(n)?names[n.play144.activity]:null}
+ function title(n){if(n.play144?.loop145?.length&&n.at===n.play144.k)return "Dạo quanh vườn";return active(n)?names[n.play144.activity]:null}
  function animate(g,n,t,detail){
   if(g.ball144)g.ball144.visible=false
   if(g.rope144)g.rope144.visible=false
   if(!active(n))return
   const fig=detail?g.fig:g.lod,arms=detail?g.arms:g.lowArms,legs=detail?g.legs:g.lowLegs
   const a=n.play144.activity,w=t*2.3,s=Math.sin(w),up=Math.max(0,Math.cos(w))
-  if(a===0){
+  if(a===3){
+   fig.position.y=-5.7
+   legs.forEach((leg,i)=>{leg.rotation.x=-1.36;arms[i].rotation.x=-.55+.25*Math.sin(t+i)})
+   if(detail)g.knees.forEach(j=>j.rotation.x=.66)
+  }else if(a===0){
    fig.position.y=up*3
    arms.forEach((b,i)=>b.rotation.set(-.48+s*.35,0,(i?1:-1)*.45))
    if(detail){
@@ -6730,7 +6890,7 @@ const hashF=(x,z,seed=0)=>{const q=Math.sin(x*12.9898+z*78.233+seed*32.718)*4375
 function terrainHeight(x,y,b){
   const dx=Math.max(b.x0-x,0,x-b.x1),dy=Math.max(b.y0-y,0,y-b.y1),d=Math.hypot(dx,dy);
   const rise=Math.min(1,Math.max(0,(d-180)/700)),a=Math.sin(x*.0036+y*.0017)*.4+Math.cos(y*.0045-x*.001)*.25+.55;
-  const raw=rise*rise*(45+160*Math.max(0,a)+25*Math.sin(x*.014)*Math.cos(y*.009)),riverDist=Math.abs(x-riverX(b,y)),lakeNorm=Math.hypot((x-b.x1-150)/122,(y-b.y1-230)/75);return raw*Math.max(0,Math.min(1,(riverDist-42)/85))*Math.max(0,Math.min(1,(lakeNorm-.95)*2.5));
+  const raw=rise*rise*(45+160*Math.max(0,a)+25*Math.sin(x*.014)*Math.cos(y*.009)),riverDist=Math.abs(x-riverX(b,y)),lakeNorm=Math.hypot((x-b.x1-150)/122,(y-b.y1-230)/75);return raw*Green145.blend(x,y,b)*Math.max(0,Math.min(1,(riverDist-42)/85))*Math.max(0,Math.min(1,(lakeNorm-.95)*2.5));
 }
 function terrainSurface(g,b){
   const pad=1700,ww=b.x1-b.x0+pad*2,hh=b.y1-b.y0+pad*2,N=gfxTerrainSegments(),geom=new T.PlaneGeometry(ww,hh,N,N);geom.rotateX(-Math.PI/2);
@@ -7962,6 +8122,8 @@ function initCity5(){
 
 // --- Outings outside the road network: riverside picnic, lake and hill trail ---
 const NATURE_SITES={
+  'nature:park':{title:'🌳 Đại công viên ven sông',type:'green',stay:155,energy:25,desc:'Qua cầu phía Bắc · sân bóng, bãi tập và thảm picnic cạnh hồ.'},
+  'nature:eco':{title:'🌿 Vườn sinh thái bìa rừng',type:'green',stay:160,energy:25,desc:'Qua cầu phía Nam · vườn hoa, hồ sen, thảm cỏ và đường dạo.'},
   'nature:river':{title:'🧺 Bãi picnic ven sông',type:'picnic',stay:110,energy:25,desc:'Lối đi ven sông, bãi cỏ, bàn picnic và điểm nghỉ.'},
   'nature:lake':{title:'🌿 Bờ hồ ngoại ô',type:'picnic',stay:100,energy:25,desc:'Đi theo lối dạo xuống hồ, nghỉ ngơi và ngắm cảnh.'},
   'nature:hike':{title:'🥾 Đường mòn đồi thông',type:'hike',stay:50,energy:50,desc:'Qua cầu gỗ, đi xuyên rừng và lên đài ngắm cảnh trên đồi.'}
@@ -7979,17 +8141,17 @@ function natureCore9(){
   const hike=[[b.x0-19,hy],[b.x0-45,hy],[hx+61,hy],[hx-61,hy],[hx-105,hy-8],[hx-175,hy-43],[hx-260,hy-92],[hx-345,hy-120],[hx-432,hy-72],[hx-515,hy-26],[hx-570,hy+53],[hx-650,hy+85]];
   const lake=[[b.x1-70,b.y1+19],[b.x1-70,b.y1+50],[b.x1-15,b.y1+75],[b.x1+42,b.y1+97],[lakeX-60,lakeY-107],[lakeX+9,lakeY-114]];
   const make=(k,points)=>({key:k,points,gate:points[0],center:points.at(-1),data:NATURE_SITES[k],length:points.slice(1).reduce((s,p,i)=>s+Math.hypot(p[0]-points[i][0],p[1]-points[i][1]),0)});
-  const result={b,bridges:ys,sites:{'nature:river':make('nature:river',river),'nature:lake':make('nature:lake',lake),'nature:hike':make('nature:hike',hike)},signature:[b.x0,b.x1,b.y0,b.y1].join(':')};
+  const result={b,bridges:ys,sites:{'nature:park':make('nature:park',Green145.path(b,ys[0])),'nature:eco':make('nature:eco',Green145.path(b,ys[2])),'nature:river':make('nature:river',river),'nature:lake':make('nature:lake',lake),'nature:hike':make('nature:hike',hike)},signature:[b.x0,b.x1,b.y0,b.y1].join(':')};
   natureMemo={state:S,key,result};return result
 }
 function naturePlace(k){const a=natureLayout().sites[k];return a?[a.center[0]-52,a.center[1]-45,a.data.title]:undefined}
-function natureSpot(n,k){
+function natureSpot(n,k){if(Green145.large(k))return Green145.stations(k)[n.play144?.k===k?n.play144.slot:n.id%32];
   const a=natureLayout().sites[k],i=(n.id||0)%8,t=i*Math.PI/4,r=a.data.type==='hike'?9:16;return[a.center[0]+Math.cos(t)*r,a.center[1]+Math.sin(t)*r]
 }
 function segmentProjection(p,a,b){const x=b[0]-a[0],y=b[1]-a[1],d=x*x+y*y||1,t=Math.max(0,Math.min(1,((p[0]-a[0])*x+(p[1]-a[1])*y)/d));return[a[0]+t*x,a[1]+t*y]}
 function pathDistance(p,points){let d=Infinity;for(let i=1;i<points.length;i++){const q=segmentProjection(p,points[i-1],points[i]);d=Math.min(d,Math.hypot(q[0]-p[0],q[1]-p[1]))}return d}
-function natureEntrySteps(n,k){const a=natureLayout().sites[k];return[...a.points.slice(1).map(p=>[...p]),natureSpot(n,k)]}
-function natureExitSteps(n,k){
+function natureEntrySteps(n,k){if(Green145.large(k))return Green145.enter(n,k);const a=natureLayout().sites[k];return[...a.points.slice(1).map(p=>[...p]),natureSpot(n,k)]}
+function natureExitSteps(n,k){if(Green145.large(k)){const route=Green145.leave(n,k);if(route)return route}
   const a=natureLayout().sites[k],p=[n.x,n.y],pts=a.points,b=natureLayout().b;
   let best=Infinity,seg=0,q=pts[0];const side=p[0]-riverX(b,p[1]);
   for(let i=1;i<pts.length;i++){const v=segmentProjection(p,pts[i-1],pts[i]),ds=Math.hypot(p[0]-v[0],p[1]-v[1]);const opposite=side*(v[0]-riverX(b,v[1]))<0&&Math.abs(side)>65;const score=ds+(opposite?1000:0);if(score<best){best=score;seg=i-1;q=v}}
@@ -8010,12 +8172,16 @@ function outdoorSurface(x,y,b=natureLayout().b){
   return Math.max(0,terrainMeshHeight(x,y,b))
 }
 function canOuting(n,k,manual=false){
-  const site=NATURE_SITES[k];return !!site&&!!n&&!n.dead&&!n.away&&!n.sick&&!n.petPending&&!n.outing5&&n.energy>=site.energy&&(S.w||0)<2&&!S.rain&&hour()>=6&&hour()<16&&(manual||today()%7>=5||n.job==='Nghỉ hưu')
+  const site=NATURE_SITES[k];return (!Green145.large(k)||Green145.available(k)>0)&&!!site&&!!n&&!n.dead&&!n.away&&!n.sick&&!n.petPending&&!n.outing5&&n.energy>=site.energy&&(S.w||0)<2&&!S.rain&&hour()>=6&&hour()<16&&(manual||today()%7>=5||n.job==='Nghỉ hưu')
 }
 function startExcursion(n,k,mode='solo',manual=true){
   if(!canOuting(n,k,manual)){if(manual&&!fast)notice('Chỉ đi ban ngày khi trời đẹp, đủ năng lượng, không bệnh và không có lịch nhận nuôi.','warn');return false}
   const group=mode==='family'?household(n):mode==='friends'?[n,...friends(n).slice(0,3)]:[n];
   const candidates=[...new Set(group)].filter(m=>canOuting(m,k,manual)),u=city5().nature,id=++u.seq;
+  if(Green145.large(k)&&candidates.length>Green145.available(k)){
+    if(manual&&!fast)notice('Không đủ chỗ cho cả nhóm. Hãy chọn khu khác.','warn')
+    return false
+  }
   for(const m of candidates){
     m.outing5={site:k,group:id,phase:'go',start:S.t,arrived:0,until:0,signature:natureLayout().signature,manual};go(m,k,true);m.lock=S.t+1200
   }
@@ -8073,7 +8239,7 @@ function outing(){
     const mode=today()%7===5?'family':'friends',g=mode==='family'?household(n):[n,...friends(n).slice(0,2)];
     g.forEach(m=>seen.add(m.id));if(g.length===1&&Math.random()>.38)continue;
     const hiking=today()%7===6&&g.every(m=>m.energy>=60&&age(m)<65)&&Math.random()<.48;
-    const k=hiking?'nature:hike':Math.random()<.50?'nature:river':'nature:lake';startExcursion(n,k,mode,false)
+    const k=hiking?'nature:hike':['nature:park','nature:eco','nature:river','nature:lake'][(today()+n.id)%4];startExcursion(n,k,mode,false)
   }
 }
 function terrainRibbon(g,points,width,color,b){
@@ -8101,6 +8267,7 @@ function renderNature(g,b){
     natureSign(g,a.gate[0]+(a.key==='nature:lake'?9:-12),a.gate[1]+12,b,a.data.title);
     for(let i=2;i<a.points.length-1;i+=a.data.type==='hike'?2:3){const p=a.points[i];natureSign(g,p[0]+9,p[1]+7,b,a.data.type==='hike'?'↑ Đường mòn':'→ Điểm nghỉ')}
     const [x,y]=a.center,h=outdoorSurface(x,y,b),q=new T.Group();q.position.set(x-400,h,y-350);g.add(q);
+    if(Green145.large(a.key)){Green145.draw(q,a);continue}
     if(a.data.type==='picnic'){
       // Sheltered picnic table, open blankets and individual seats.
       const pad=new T.Mesh(new T.CircleGeometry(36,28),new T.MeshLambertMaterial({color:0x98ba7d}));pad.rotation.x=-Math.PI/2;pad.position.y=.55;q.add(pad);
@@ -8120,7 +8287,7 @@ function renderNature(g,b){
     natureSign(g,x+20,y+14,b,a.data.title+(a.data.type==='hike'?' · '+Math.round(h)+'m':''))
   }
 }
-function natureClearance(x,y,b){const sites=Object.values(natureLayout().sites);return sites.some(a=>pathDistance([x,y],a.points)<19||Math.hypot(x-a.center[0],y-a.center[1])<56)}
+function natureClearance(x,y,b){if(Green145.blend(x,y,b)===0)return true;const sites=Object.values(natureLayout().sites);return sites.some(a=>pathDistance([x,y],a.points)<19||Math.hypot(x-a.center[0],y-a.center[1])<56)}
 function drawNature2D(c,b){
   const river=[];for(let y=b.y0-350;y<=b.y1+350;y+=35)river.push([riverX(b,y),y]);
   c.strokeStyle='#66a5b2';c.lineWidth=75;c.beginPath();river.forEach((p,i)=>i?c.lineTo(...p):c.moveTo(...p));c.stroke();
@@ -8160,10 +8327,10 @@ function housingPanel(){
 }
 function naturePanel(){
   const el=$('natureReport');if(!el)return;const n=me(),u=city5().nature,o=n.outing5,layout=natureLayout();
-  if(!el.dataset.bound){el.dataset.bound='1';el.onclick=e=>{const b=e.target.closest?.('button');if(!b)return;const k=b.dataset.nature;if(b.dataset.natureCancel&&!VIEW)cancelExcursion(me());else if(b.dataset.natureView&&isNature(k)){const a=natureLayout().sites[k];focusAt(...a.center,k==='nature:hike'?370:300)}else if(b.dataset.natureGo&&!VIEW)startExcursion(me(),k,$('natureGroup').value||'solo',true);natureSig='';panel();save()};$('natureGroup').value='solo'}
-  const st=JSON.stringify([n.id,n.outing5?.phase,n.outing5?.site,n.outing5?.until,n.sick,n.away,Math.floor(n.energy/2),S.rain,S.w,Math.floor(hour()),u.completed,layout.signature]);if(st===natureSig)return;natureSig=st;
+  if(!el.dataset.bound){el.dataset.bound='1';el.onclick=e=>{const b=e.target.closest?.('button');if(!b)return;const k=b.dataset.nature;if(b.dataset.natureCancel&&!VIEW)cancelExcursion(me());else if(b.dataset.natureView&&isNature(k)){const a=natureLayout().sites[k];focusAt(...a.center,Green145.large(k)?Math.max(440,440*$('stage').clientHeight/Math.max(1,$('stage').clientWidth)):k==='nature:hike'?370:300)}else if(b.dataset.natureGo&&!VIEW)startExcursion(me(),k,$('natureGroup').value||'solo',true);natureSig='';panel();save()};$('natureGroup').value='solo'}
+  const st=JSON.stringify([n.id,n.outing5?.phase,n.outing5?.site,n.outing5?.until,n.sick,n.away,Math.floor(n.energy/2),S.rain,S.w,Math.floor(hour()),u.completed,layout.signature,Green145.available('nature:park'),Green145.available('nature:eco')]);if(st===natureSig)return;natureSig=st;
   const phase={go:'Đang di chuyển',visit:'Đang tham quan',return:'Đang quay về'};
-  el.innerHTML='<div class="metrics">'+statCard('Đang tham gia',living().filter(m=>m.outing5).length)+statCard('Lượt đã hoàn thành',u.completed)+'</div><div class="pet-current"><b>'+hesc(n.name)+'</b><small>Năng lượng '+Math.round(n.energy)+'% · '+(o?phase[o.phase]+' · '+NATURE_SITES[o.site].title:'Chưa tham gia chuyến đi')+'</small>'+(o?'<button data-nature-cancel="1" '+v4disabled()+'>Quay về nhà</button>':'')+'</div><p class="industry-note">NPC đi đến lối vào bằng phương tiện ưu tiên, rồi đi bộ theo lối mòn. Cuối tuần họ tự tổ chức chuyến đi khi đủ sức khỏe và trời đẹp. Hủy khi trời xấu hoặc quá mệt.</p>'+Object.values(layout.sites).map(a=>'<article class="animal-card"><div class="animal-emoji">'+a.data.title.split(' ')[0]+'</div><div class="animal-text"><b>'+hesc(a.data.title.split(' ').slice(1).join(' '))+'</b><small>'+hesc(a.data.desc)+'</small><small>Đường mòn '+Math.round(a.length)+' m mô phỏng · năng lượng ≥ '+a.data.energy+'% · '+(u.visits[a.key]||0)+' lượt</small><div class="decision-row"><button class="compact" data-nature="'+a.key+'" data-nature-view="1">Xem</button><button class="compact primary4" data-nature="'+a.key+'" data-nature-go="1"'+(VIEW||!canOuting(n,a.key,true)?' disabled':'')+'>Khởi hành</button></div></div></article>').join('')
+  el.innerHTML='<div class="metrics">'+statCard('Đang tham gia',living().filter(m=>m.outing5).length)+statCard('Lượt đã hoàn thành',u.completed)+'</div><div class="pet-current"><b>'+hesc(n.name)+'</b><small>Năng lượng '+Math.round(n.energy)+'% · '+(o?phase[o.phase]+' · '+NATURE_SITES[o.site].title:'Chưa tham gia chuyến đi')+'</small>'+(o?'<button data-nature-cancel="1" '+v4disabled()+'>Quay về nhà</button>':'')+'</div><p class="industry-note">NPC đi đến lối vào bằng phương tiện ưu tiên, rồi đi bộ theo lối mòn. Cuối tuần họ tự tổ chức chuyến đi khi đủ sức khỏe và trời đẹp. Hủy khi trời xấu hoặc quá mệt.</p>'+Object.values(layout.sites).map(a=>'<article class="animal-card"><div class="animal-emoji">'+a.data.title.split(' ')[0]+'</div><div class="animal-text"><b>'+hesc(a.data.title.split(' ').slice(1).join(' '))+'</b><small>'+hesc(a.data.desc)+(Green145.large(a.key)?' · 300 × 200 m · '+Green145.available(a.key)+'/32 chỗ trống':'')+'</small><small>Đường mòn '+Math.round(a.length)+' m mô phỏng · năng lượng ≥ '+a.data.energy+'% · '+(u.visits[a.key]||0)+' lượt</small><div class="decision-row"><button class="compact" data-nature="'+a.key+'" data-nature-view="1">Xem</button><button class="compact primary4" data-nature="'+a.key+'" data-nature-go="1"'+(VIEW||!canOuting(n,a.key,true)?' disabled':'')+'>Khởi hành</button></div></div></article>').join('')
 }
 
 // --- Device-aware graphics, independent of simulation state ---
@@ -9268,7 +9435,7 @@ function drawCanvas9(){
   const river=[];for(let y=b.y0-1200;y<=b.y1+1200;y+=55)river.push([riverX(b,y),y]);
   poly([...river.map(p=>[p[0]-38,p[1]]),...river.slice().reverse().map(p=>[p[0]+38,p[1]])],night9?'#36677b':'#64a4b5');
   const lp=[];for(let i=0;i<32;i++){const a=i*Math.PI/16;lp.push([b.x1+150+122*Math.cos(a),b.y1+230+75*Math.sin(a)])}poly(lp,'#63a5b7');
-  for(const s of Object.values(world.layout.sites)){line(s.points,'#d7c4a0',s.key==='nature:hike'?7:11);dot(...s.center,0,19,'#e6c994');if(vis(...s.center,40)&&scale>.25)textAt(...s.center,8,s.data.title)}
+  for(const s of Object.values(world.layout.sites)){if(Green145.large(s.key))Green145.map(s,rect,dot);line(s.points,'#d7c4a0',s.key==='nature:hike'?7:11);dot(...s.center,0,19,'#e6c994');if(vis(...s.center,40)&&scale>.25)textAt(...s.center,8,s.data.title)}
   rect(b.x0-19,b.y0-19,b.x1-b.x0+38,b.y1-b.y0+38,night9?'#697c68':'#a2b58e');
   for(const x of b.av){rect(x-30,b.y0-150,60,b.y1-b.y0+300,'#ebddc2');rect(x-12,b.y0-150,24,b.y1-b.y0+300,'#475762');line([[x,b.y0-150],[x,b.y1+150]],'#dfd6a2',1.3,[12,12])}
   for(const y of b.rows){rect(b.x0-150,y-30,b.x1-b.x0+300,60,'#ebddc2');rect(b.x0-150,y-12,b.x1-b.x0+300,24,'#475762');line([[b.x0-150,y],[b.x1+150,y]],'#dfd6a2',1.3,[12,12])}
@@ -10818,7 +10985,7 @@ function mount(){
  `
  document.head.append(style)
  ui=document.createElement('details');ui.id='sky12'
- ui.innerHTML='<summary>☁ Hai thành phố · 14.4</summary><div>'+['Mặt đất','Trên mây','Đảo','Cư dân','Phi cơ','Tự do','Công trình','Thác nước','Rồng ngọc','Phượng hoàng','Thác mây'].map((l,k)=>'<button data-view="'+['ground','overview','island','npc','vehicle','free','building','falls','dragon','phoenix','cascade'][k]+'">'+l+'</button>').join('')+(VIEW?'':'<button id=skyContract>NPC đã chọn → làm việc 3 ngày</button>')+'<br><select id="skyPick" hidden></select><output id="skyRead"></output></div>'
+ ui.innerHTML='<summary>☁ Hai thành phố · 14.5</summary><div>'+['Mặt đất','Trên mây','Đảo','Cư dân','Phi cơ','Tự do','Công trình','Thác nước','Rồng ngọc','Phượng hoàng','Thác mây'].map((l,k)=>'<button data-view="'+['ground','overview','island','npc','vehicle','free','building','falls','dragon','phoenix','cascade'][k]+'">'+l+'</button>').join('')+(VIEW?'':'<button id=skyContract>NPC đã chọn → làm việc 3 ngày</button>')+'<br><select id="skyPick" hidden></select><output id="skyRead"></output></div>'
  stage.append(ui);ui.onclick=e=>{if(e.target.dataset.view)switchTo(e.target.dataset.view)}
  if(!VIEW)$('skyContract').onclick=()=>{
   const ok=migrateWorker(me())
