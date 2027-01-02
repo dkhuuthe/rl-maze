@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CityLife 3D 13.8 — Huấn luyện và khí hậu</title>
+<title>CityLife 3D 14.1 — Huấn luyện và khí hậu</title>
 
 <style>
 :root{--bg:#111f29;--card:#192b37;--ink:#e6edf0;--line:#344954;--accent:#70d2b3;--gold:#f6c66f;--go:#70d2b3;--muted:#9eb0b9;color-scheme:dark}
@@ -259,7 +259,7 @@ main.training11 #speed{pointer-events:none;opacity:.4}
 </style></head>
 <body>
 <main>
-<header id="topbar"><div class="brand"><div class="brand-mark">▥</div><div><strong>CityLife 3D · 13.8</strong><small>THÀNH PHỐ SỐNG</small></div></div>
+<header id="topbar"><div class="brand"><div class="brand-mark">▥</div><div><strong>CityLife 3D · 14.1</strong><small>THÀNH PHỐ SỐNG</small></div></div>
 <div class="top-metrics"><div class="top-metric"><small>THỜI GIAN</small><b id="hudClock">—</b></div><div class="top-metric"><small>NGÂN QUỸ</small><b id="hudFund">—</b></div><div class="top-metric"><small>CƯ DÂN</small><b id="hudPop">—</b></div><div class="top-metric wx"><small>THỜI TIẾT</small><b id="hudWx">—</b></div></div></header>
 <div id="stage"><div id="trainingOverlay11" hidden role="region" aria-label="Tiến độ huấn luyện NPC"><div class="train-card11"><div id="trainState11" class="train-state11">Đang huấn luyện · đồ họa đã dừng</div><h2>Huấn luyện NPC</h2><div class="train-head11"><strong id="trainPct11">0%</strong><span id="trainDays11">0 / 30 ngày</span></div><progress id="trainProgress11" max="43200" value="0" aria-label="Tiến độ huấn luyện"></progress><div class="train-detail11"><div><small>Thời gian mô phỏng</small><b id="trainClock11">—</b></div><div><small>Điều kiện khí hậu</small><b id="trainWx11">—</b></div><div><small>Tốc độ tính toán</small><b id="trainSpeed11">—</b></div></div><p>Đồ họa 3D/2D tạm dừng. NPC, giao thông, kinh tế và khí hậu vẫn được mô phỏng theo từng phút game.</p><button id="trainStop11" type="button">Dừng và giữ kết quả</button><small class="wx-sub11">Tự bật lại đồ họa khi hoàn tất hoặc dừng. Huấn luyện tạm ngưng khi ứng dụng ở nền.</small></div></div>
   <div id="stat"></div>
@@ -509,7 +509,65 @@ const SERVICES={clinic:'🏥 Trạm xá',school:'🏫 Trường',market:'🛒 Ch
 const sites=(c,n)=>Array.from({length:n||0},(_,i)=>c+i),isProd=t=>t==='farm'||t==='plant';
 const branches=t=>techKind10(t)?techBranches10(t):isProd(t)?sites(t==='farm'?'a':'x',S[t]):[...(BASE[t]||(S.built.includes(t))?[t]:[]),...S.civic.map((c,i)=>c===t?'v'+i:null).filter(Boolean)];
 function workplace(n){if(n.biz)return'q'+n.id;if(Career124.idle(n))return n.home;if(n.job==='Nghỉ hưu'||!JOBS[n.job])return n.home;const t=JOBS[n.job][0],l=branches(t);if(l.includes(n.worksite))return n.worksite;if(!l.length)return n.home;if(l.length===1)return n.worksite=l[0];const home=place(n.home),counts=k=>S.npcs.filter(m=>m!==n&&!m.dead&&m.job===n.job&&m.worksite===k).length;const score=k=>md([home[0]+52,home[1]+45],streetAccess(k))+counts(k)*220;return n.worksite=l.slice().sort((a,b)=>score(a)-score(b))[0]}
-const capacity=()=>20+2*S.lots.filter(L=>L.house).length;
+function homes139(){return ['h0','h1','h2','h3',...S.lots.flatMap((l,i)=>l.house?['z'+i]:[])]}
+function limit139(k){
+ const q=specFor(k)
+ return Math.max(1,Math.floor(q.w*q.d*Math.max(1,Math.floor(q.h/36))/870))
+}
+function count139(k,except=[]){
+ const adults=S.npcs.filter(n=>!n.dead&&n.home===k&&!except.includes(n)).length
+ return adults+(S.kids||[]).filter(c=>{
+  const guardian=c.p.map(i=>S.npcs[i]).find(n=>n&&!n.dead)
+  return guardian?.home===k&&!except.includes(guardian)
+ }).length
+}
+function fits139(k,group){
+ const children=(S.kids||[]).filter(c=>group.includes(c.p.map(i=>S.npcs[i]).find(n=>n&&!n.dead))).length
+ return count139(k,group)+group.length+children<=limit139(k)
+}
+function open139(k,group=[]){
+ const fits=h=>group.length?fits139(h,group):count139(h)<limit139(h)
+ return fits(k)?k:homes139().find(fits)??k
+}
+const capacity=()=>homes139().reduce((sum,k)=>sum+limit139(k),0)-(S.kids?.length||0)
+function beds139(a,j){
+ const area=k=>Math.PI*(a.r*(.126+.005*((k*7+a.id)%4)))**2
+ const total=a.buildings.reduce((s,_,k)=>s+area(k),0)
+ return Math.max(1,Math.ceil(a.capacity*area(j)/total))
+}
+function space139(w,a,j){return w.people.filter(n=>n.life124?.house===a.id+'/'+j).length<beds139(a,j)}
+// Preserve the order of the route. Shift a stop only within its own block.
+function stop139(a,dx,dy,length,f,type,used){
+ const x=a[0]+dx*length*f,y=a[1]+dy*length*f
+ if(type==='bus'&&x===632&&y===412&&dx===-1)return [x,y]
+ const zones=[]
+ for(const k of worldKeys()){
+  const p=place(k)
+  if(!p||Math.abs(x-p[0]-52)>158||Math.abs(y-p[1]-45)>144)continue
+  if(k[0]==='z')zones.push([p[0]+52,p[1]+45,S.lots[+k.slice(1)]?.row?24:42,48])
+  if(['farm','eco','park','square','_pond','_bus'].includes(kind(k)))zones.push([p[0]+52,p[1]+45,55,48])
+  if(isIndoor(k)){
+   const [u,v]=doorOf(k),[m,n]=streetAccess(k)
+   zones.push([(u+m)/2,(v+n)/2,Math.abs(u-m)/2+9,Math.abs(v-n)/2+9])
+   const b=specFor(k),[cx,cy]=localWorld(k,0,18-b.d/2),rot=Math.abs(Math.sin(angleOf(k)))>.5
+   zones.push([cx,cy,(rot?b.d:b.w)/2,(rot?b.w:b.d)/2])
+  }
+ }
+ for(let d=0;d<=56;d+=4)for(const sign of [1,-1]){
+  const t=length*f+sign*d
+  if(t<51||t>length-51)continue
+  const u=a[0]+dx*t,v=a[1]+dy*t
+  if(zones.some(([cx,cy,w,h])=>Math.abs(u-dy*33-cx)<w+(dx?19:5)&&Math.abs(v+dx*33-cy)<h+(dy?19:5)))continue
+  const px=u-dy*33,py=v+dx*33
+  if(Math.hypot(px-590,py-345)<128)continue
+  if(used.some(([x,y])=>x===px&&y===py))return [u,v]
+  if(used.some(([x,y])=>Math.hypot(x-px,y-py)<116))continue
+  used.push([px,py])
+  return [u,v]
+ }
+ return null
+}
+
 const need=()=>Math.ceil(living().length/20);
 const have=t=>branches(t).reduce((a,k)=>a+(S.fac?.[k]?.lv||1),0);
 const fac=k=>(S.fac??={})[k]??={money:0,lv:1,today:0,last:0,users:[]};
@@ -975,11 +1033,12 @@ const Habitat124=(()=>{
   const d=data(n),a=w.islands[n.home]
   if(!d.house){
    const parent=w.people[n.parents?.[0]]
-   const lot=parent&&parent.home===n.home?home(w,parent):n.slot%a.buildings.length
+   const preferred=parent&&parent.home===n.home?home(w,parent):n.slot%a.buildings.length
+   const lot=a.buildings.map((_,j)=>(preferred+j)%a.buildings.length).find(j=>space139(w,a,j))??preferred
    d.house=a.id+'/'+lot;d.lot=lot
   }
   const b=a.buildings[d.lot]
-  b.beds??=Math.ceil(a.capacity/a.buildings.length)+2
+  b.beds=beds139(a,d.lot)
   return d.lot
  }
  function lot(w,n,a){
@@ -1417,7 +1476,7 @@ const Lots135=(()=>{
   const b=cityBounds()
   const lamps=lampPosts8(b)
   const dx=[0,-12,12,-22,22].find(z=>!lamps.some(([u,v])=>Math.abs(v-y)<20&&Math.abs(u-x-z)<11))||0
-  return [x+dx,y-26]
+  return [x+dx,y-31]
  }
  function directory(){
   return (S.yards135?.sites||[]).map(s=>{
@@ -1474,7 +1533,7 @@ const Lots135=(()=>{
   if(!leaving&&!prior){
    if(t.reverse138){
     delete t.reverse138
-    t.path=[[x,y+39],[x,y+26],[x,y]]
+    t.path=[[x,y+44],[x,y+31],[x,y]]
     t.navR.key=null
    }
    delete t.queue138
@@ -1486,7 +1545,7 @@ const Lots135=(()=>{
    const side=t.reverse138??=next&&next[0]<x?1:-1
    if((t.x-x)*side<37){
     t.queue138='Lùi nhường xe'
-    GroundNavigation.backOut(t,side,y+39)
+    GroundNavigation.backOut(t,side,y+44)
     step(t)
    }
   }
@@ -1507,7 +1566,7 @@ const Lots135=(()=>{
    if(t.empty134)t.path=road(b,end,'car')
    else{
     const q=dockPoint(t.from)
-    t.path=[...road(b,[q[0],q[1]+26],'car'),q]
+    t.path=[...road(b,[q[0],q[1]+31],'car'),q]
    }
   }
   if(!apron(t))return false
@@ -1523,7 +1582,7 @@ const Lots135=(()=>{
   const d=data(),b=d.routes[t.vehicle134]
   if(t.leg135==='collect'){
    t.leg135='deliver';t.ready134=S.t+8;d.loads++
-   const q=[t.x,t.y+26];t.path=[q,...road(q,b,'car')];return false
+   const q=[t.x,accessOf(t.from)[1]];t.path=[q,...road(q,b,'car')];return false
   }
   if(b&&Math.hypot(t.x-b.x,t.y-b.y)>1){t.path=[point(b)];return false}
   const v=S.parking134.fleet[t.vehicle134]
@@ -1568,6 +1627,9 @@ const Lots135=(()=>{
  }
  function render(){
   const cache=scene.userData.lots134??=new Map()
+  if(scene.userData.yardCount141!==(S.yards135?.sites.length||0)){
+   scene.userData.yardCount141=S.yards135?.sites.length||0;sig='';gfxState.worldDirty=true
+  }
   for(const g of cache.values())g.visible=false
   for(const s of S.yards135?.sites||[]){
    const key='lot:'+s.id,[width,len,color,title]=config[s.type]
@@ -1757,8 +1819,9 @@ const Mobility134=(()=>{
   if(active&&active.host==null&&active.phase==='out'&&S.t%5===0)invite(active)
   if(k.ticket&&S.t>k.ticket.until)delete k.ticket
   if(S.gateway123||S.rain)return
-  if(!k.ticket&&[365,480,840].includes(t)){
-   const up=t!==840,people=up?S.npcs:w.people
+  const inbound=S.labs126.sky.returns<S.labs126.ground.returns
+  if(!k.ticket&&([365,480,840].includes(t)||inbound&&t>=650&&t<=1130&&t%10===0)){
+   const up=!inbound&&t!==840,people=up?S.npcs:w.people
    const n=people.slice().sort((a,b)=>up?Math.hypot(a.x-810,a.y-126)-Math.hypot(b.x-810,b.y-126):Number(b.at===8)-Number(a.at===8)).find(n=>!n.dead&&!n.sick&&!n.trip&&!n.away&&!n.chatSession&&!n.outing5&&!n.petPending&&age(n)>=18&&n.hp>70&&n.energy>40&&n.money>24&&
     S.t-(n.dev123?.lastVisit??-9999)>4320&&(up?n.at&&!familyAttached7(n).length:['AT_HOME','ARRIVED'].includes(n.state)))
    if(!n)return
@@ -1784,22 +1847,23 @@ const Mobility134=(()=>{
 
 const Gateway123=(()=>{
  const sky=n=>typeof n.id==='string'
- const ground=[410,3,-224]
+ const ground=[404,3,-267]
  function ports(){
   const a=S.sky12.islands[8], [x,y,z]=a.pos
-  return [ground,[410,565,-224],[x-124,565,z],[x-124,y+5,z],[x-.86*a.r,y+.4,z]]
+  return [ground,[404,565,-267],[x-124,565,z],[x-124,y+5,z],[x-.86*a.r,y+.4,z]]
  }
  const distance=(p,q)=>Math.hypot(...p.map((v,i)=>v-q[i]))
  function begin(n){
   if(!n||n.life124?.inside||n.dead||n.sick||n.away||n.trip||n.outing5||n.petPending||n.hp<60||age(n)<18||n.money<8||S.rain||S.gateway123)return false
   const up=!sky(n),a=S.sky12.islands[8]
+  if(up&&S.labs126.ground.returns>S.labs126.sky.returns&&S.t%1440<1120)return false
   if(a.energy<52)return false
   if(up?(n.at!=='square'||n.path.length||familyAttached7(n).length||n.chatSession||distance([n.x-400,3,n.y-350],ground)>100):
     (n.at!==8||n.state!=='ARRIVED'||S.sky12.fleet[n.slot].passenger!=null))return false
   Habitat124.leave(n);Career124.money(n,-4,'gateway');const d=Life123.init(n),origin=up?[n.x-400,3,n.y-350]:n.pos.slice()
   const path=ports();if(!up)path.reverse()
   const end=path.at(-1)
-  const visit=up?[end[0]+8,end[1],end[2]]:[394,3,-224]
+  const visit=up?[end[0]+8,end[1],end[2]]:[394,3,-245]
   const key=up?'sky':'ground'
   d.heard=n.id
   const known=d.excursions?.[key]
@@ -1817,7 +1881,7 @@ const Gateway123=(()=>{
  function step(){
   let g=S.gateway123
   if(!g){
-   if(S.t%30||S.t%1440<510||S.t%1440>1080)return
+   if(S.link134?.ticket||S.t%30||S.t%1440<510||S.t%1440>1080)return
    const skyFirst=S.labs126.sky.returns<S.labs126.ground.returns
    for(const n of (skyFirst?[...S.sky12.people,...S.npcs]:[...S.npcs,...S.sky12.people])){
     if((sky(n)?n.at!==8:n.at!=='square')||age(n)<18||n.dead||n.away)continue
@@ -1846,6 +1910,24 @@ const Gateway123=(()=>{
     if(move(g.board,2)){Life123.log(d,'Đọc sơ đồ bến',null,g.key);g.phase='visit'}
     break
    case 'visit':
+    if(!g.sight139){
+     const skyward=g.key==='sky'
+     const stops=skyward?[[end[0]+4,end[1],end[2]+8],[end[0]+10,end[1],end[2]+4]]:[[end[0]-5,3,end[2]+6],[end[0]-16,3,end[2]+10]]
+     g.walk139??=0
+     if(skyward){
+      const p=Spirits140.point(S.sky12,3)
+      stops.push([p[0]-2,p[1],p[2]+1])
+     }
+     if(move(stops[g.walk139],2)){
+      Life123.log(d,'Ngắm cảnh tại bến',n.id,g.key)
+      if(++g.walk139===stops.length){
+       g.sight139=true
+       if(skyward){Spirits140.exchange(S.sky12,n,3);g.chat140=S.t+8}
+      }
+     }
+     return
+    }
+    if(g.chat140>S.t)return
     if(g.key==='ground'&&g.host!=null){
      const host=S.npcs[g.host]
      if(host?.at==='square'&&!host.away&&!host.trip)g.visit=[host.x-400,3,host.y-344]
@@ -1903,12 +1985,12 @@ const Gateway123=(()=>{
    mesh(new T.SphereGeometry(1,12,8),0x225683,0,5,0,idle).scale.set(6,4,5)
   }
   if(!terminal.userData.visitor){
-   const guest=terminal.userData.idle.clone();guest.position.x=-22
+   const guest=terminal.userData.idle.clone();guest.position.x=0
    terminal.add(guest);terminal.userData.visitor=guest
-   box(21,.6,24,0x435369,-22,0,0,terminal)
+   for(const z of [-10,10])box(20,.7,.8,0x86eddf,0,.2,z,terminal)
   }
   terminal.userData.visitor.visible=g?.key==='ground'&&['orient','visit','returnWalk'].includes(g.phase)
-  terminal.userData.idle.visible=!g||g.key==='ground'||['walk','home'].includes(g.phase)
+  terminal.userData.idle.visible=!terminal.userData.visitor.visible&&(!g||g.key==='ground'||['walk','home'].includes(g.phase))
   let model=scene.userData.gateway123
   if(!g){if(model)model.visible=false;return}
   if(!model){
@@ -1918,10 +2000,16 @@ const Gateway123=(()=>{
     o.scale.set(x,h,z);o.position.y=y;model.add(o)
    }
    part(0x468fb0,4,3,4,3);part(0xffcf99,9,2,2,2)
-   part(0x5ddde1,3,10,2,7);part(0x225683,5,6,4,5)
+   part(0xf6f3e9,3,8,2.6,11);part(0x18435d,5,6,3.8,8)
+   for(const side of [-1,1])for(const z of [-6,6]){
+    const ring=new T.Mesh(new T.TorusGeometry(3,.52,6,24),new T.MeshBasicMaterial({color:0x66fff3}))
+    ring.position.set(side*8,3,z);ring.rotation.x=Math.PI/2;model.add(ring)
+    box(5,.8,4,0x326086,side*6,3,z,model)
+   }
   }
   model.visible=g.pos[1]<650;model.position.fromArray(g.pos)
   const flying=['board','out','back'].includes(g.phase)
+  if(flying&&g.path[g.index])model.rotation.y=Math.atan2(g.path[g.index][0]-g.pos[0],g.path[g.index][2]-g.pos[2])
   model.children.forEach((o,i)=>o.visible=(i>=2)===flying)
  }
  return {begin,step,groundView}
@@ -2003,7 +2091,7 @@ const Academy126=(()=>{
  function vehicle(up){
   const l=lab(up?'ground':'sky')
   return {model:l.points<4?'Tàu tiêu chuẩn':up?'Tàu nâng G4':'Tàu lượn S4',
-    speed:l.points<4?16:up?20:18,rate:l.points<4?.01:up?.009:.0075,scanner:l.points>=12}
+    speed:l.points<4?19:up?24:22,rate:l.points<4?.009:up?.008:.007,scanner:l.points>=12}
  }
  function report(g){
   const l=lab(g.key==='sky'?'ground':'sky')
@@ -2125,10 +2213,12 @@ const UnifiedNPCAI=(()=>{
    return Academy126.bias(m,o,a)+tieBreak+(value?0:(tip?.confidence||0)*.4)+(a.prior||0)+(value?.mean||0)+.21/Math.sqrt(1+(value?.count||0))
     -a.cost/Math.max(3,o.money)*(.5+(m.skills.budget?.mean||0)*.2)
   }
-  const a=method==='fixed'?pool[0]:random(m)<m.epsilon?pool[Math.floor(random(m)*pool.length)]:
+  const exploring=method!=='fixed'&&random(m)<m.epsilon
+  const a=method==='fixed'?pool[0]:exploring?pool[Math.floor(random(m)*pool.length)]:
    pool.reduce((x,y)=>score(y)>score(x)?y:x)
   const confidence=row[a.type]?.confidence||0
   plan(m,goal||a.type,a,confidence);m.working.action.method=method
+  m.working.action.trace139={time:S.t,exploring,options:pool.slice(0,8).map(x=>[x.type,Number(score(x).toFixed(2))])}
   metrics.decisions++;metrics.decisionMs+=performance.now()-start
   return {env:o.env,at:o.at,weather:o.weather,context,method,type:a.type,start:S.t,confidence,cost:0}
  }
@@ -2713,6 +2803,8 @@ const UnifiedNPCAI=(()=>{
    }
   }
   if(s.parking134)require(dict(s.parking134.fleet)&&dict(s.parking134.lots)&&Object.values(s.parking134.lots).every(Array.isArray)&&Object.values(s.parking134.fleet).every(v=>['car','bike','truck'].includes(v.type)&&Number.isInteger(v.slot)&&typeof v.id==='string'&&typeof (v.at||v.to)==='string'))
+  if(w.spirits140!=null)require(Array.isArray(w.spirits140)&&w.spirits140.length===4&&w.spirits140.every((r,i)=>r.i===i&&[r.ready,r.visits,r.energy,r.care,r.casts].every(Number.isFinite)&&r.energy>=0&&r.energy<=100&&(!r.effect||[r.effect.at,r.effect.delta,r.effect.rain].every(Number.isFinite))))
+  for(const n of w.people)if(n.spirit140!=null)require(w.spirits140?.[n.spirit140]?.helper===n.id&&Spirits140.types[n.spirit140]?.[0]===n.at)
   if(w.nests129!=null)require(Array.isArray(w.nests129)&&w.nests129.length===2&&w.nests129.every((z,i)=>z.island===i+1&&xyz129(z.pos)&&[z.build,z.hunger,z.visits,z.rest].every(Number.isFinite)))
   for(const n of w.people){
    if(n.bridge129!=null)require(Array.isArray(n.bridge129)&&n.bridge129.length>0&&n.bridge129.length<128&&n.bridge129.every(xyz129)&&w.islands[n.dest])
@@ -2838,13 +2930,18 @@ for(const t of Object.values(TECH10))JOBS[t.job]=[t.kind,t.salary];
 const GROUPS=[['⚽ Hội bóng đá','square','#e4572e'],['📖 Hội đọc sách','cafe','#2e86ab'],['🍲 Hội nấu ăn','square','#8a4fbd']];
 const lotXY=i=>[20+i%6*140,435+(i/6|0)*135];
 const owner=i=>S.npcs[S.lots[i].own];
+function row141(L){
+ if(!L.row)return L.p
+ const [x,y]=L.p,c=x+52,edge=142+280*Math.round((c-142)/280)
+ return [x+12*Math.sign(c-edge),y]
+}
 function place(k){if(!k)return undefined;const t=techSite10(k);if(t)return[...t.p,techTitle10(t)];if(isNature(k))return naturePlace(k);if(k[0]==='v'||k[0]==='q')return zonedPlace(k);if(k[0]==='a'||k[0]==='x'){const i=+k.slice(1);return[20+140*i,k[0]==='a'?975:1110,(k[0]==='a'?'🌾 Ruộng lúa ':'🏭 Nhà máy xay xát ')+(i+1)]}
   if(k[0]==='e'){const i=+k.slice(1);return[20+140*i,1245,['🌳 Vườn sinh thái','🛶 Hồ dã ngoại','🥕 Vườn cộng đồng'][i%3]+' '+(i+1)]}
   if(k[0]==='v'){const i=+k.slice(1);return[20+140*shopCol(i),-240,SERVICES[S.civic[i]]+' số '+(S.civic.slice(0,i+1).filter(c=>c===S.civic[i]).length+1)]}
   if(k[0]==='q'){const o=S.npcs[+k.slice(1)];if(!o.biz)return[20,-105,'đóng cửa'];
     const st=streetOf(o.biz),i=S.npcs.filter(m=>m.biz&&streetOf(m.biz)===st&&m.biz.slot<o.biz.slot).length;
     return[20+140*shopCol(i),st?840:-105,'🏪 '+o.biz.name+' của '+o.name]}
-  if(k[0]!=='z')return BASE[k]||EXTRA[k]||DECOR[k];const i=+k.slice(1),L=S.lots[i];if(!L)return undefined;const o=L.own!==null?S.npcs[L.own]:null;return[...L.p,(L.house?'🏡 Nhà ':'🚩 Đất ')+(i+1)+(o?' · '+shortName(o):' · Công')+(L.tenant!==null?' 🔑':'')+(L.ask?' $'+L.ask:'')]}
+  if(k[0]!=='z')return BASE[k]||EXTRA[k]||DECOR[k];const i=+k.slice(1),L=S.lots[i];if(!L)return undefined;const o=L.own!==null?S.npcs[L.own]:null;return[...row141(L),(L.house?'🏡 Nhà ':'🚩 Đất ')+(i+1)+(o?' · '+shortName(o):' · Công')+(L.tenant!==null?' 🔑':'')+(L.ask?' $'+L.ask:'')]}
 const streetOf=b=>['Tiệm tóc','Tiệm sửa xe'].includes(b.name)?1:0;
 const ids=()=>[...S.lots.keys()];
 const shopCol=c=>c<6?c:c%2?6+(c-7)/2:-1-(c-6)/2;
@@ -3348,7 +3445,10 @@ const SHAPES={
   clinic:g=>{block(g,76,48,40,0xffffff);windows(g,72,20,2.5,1,4);box(8,24,2,0xd7263d,0,38,3,g);box(24,8,2,0xd7263d,0,38,3,g)},
   factory:g=>{block(g,90,32,44,0x8d8f94);for(const x of[-30,0,30])gable(g,30,32,-18,0x5d6068,x);for(const x of[26,42]){cyl(5,70,0xa4513a,x,35,-36,g);mesh(new T.SphereGeometry(8,8,8),0xdddddd,x,78,-36,g)}},
   cafe:g=>{block(g,66,30,40,0x8a5a3b);for(let i=0;i<6;i++)box(11,3,16,i%2?0xffffff:0xd7263d,-27.5+i*11,24,8,g);for(const x of[-32,32]){cyl(8,2,0xffffff,x,9,22,g);box(2,9,2,0x444444,x,4,22,g)}},
-  square:g=>{cyl(30,6,0x9aaab0,0,3,-8,g,24);cyl(20,3,0x6ec3e8,0,7,-8,g,24);mesh(new T.ConeGeometry(6,34,8),0xbfe8fa,0,25,-8,g);for(const x of[-44,44]){box(2,36,2,0x333333,x,18,25,g);mesh(new T.SphereGeometry(4,8,8),0xffe27a,x,38,25,g)}},
+  square:g=>{cyl(23,5,0xd6dac9,-11,3,-10,g,40);cyl(20,2,0x59bbd5,-11,5,-10,g,40);
+  mesh(new T.ConeGeometry(4,22,12),0xc1f4fe,-11,17,-10,g);
+  for(let i=0;i<8;i++)cyl(.64,6,0xbcefff,-11+Math.cos(i*Math.PI/4)*13,9,-10+Math.sin(i*Math.PI/4)*13,g,6);
+  for(const x of[-33,13]){box(2,36,2,0x333333,x,18,25,g);mesh(new T.SphereGeometry(4,8,8),0xffe27a,x,38,25,g)}},
   park:g=>{for(let i=0;i<8;i++)tree(g,(i%4)*28-42,i<4?-32:8);box(22,4,8,0x7a5230,0,5,-12,g)},
   cinema:g=>{block(g,84,58,44,0x4b2e6f);box(72,14,8,0xf2b705,0,34,7,g);for(const x of[-28,0,28])box(20,22,1,0xe4572e,x,12,4.5,g)},
   gym:g=>{block(g,82,38,42,0xe8772e);windows(g,78,22,3.5,1,5);const b=cyl(2,50,0x222222,0,48,-18,g);b.rotation.z=Math.PI/2;for(const x of[-27,27]){const w=cyl(11,7,0x222222,x,48,-18,g);w.rotation.z=Math.PI/2}},
@@ -3363,7 +3463,7 @@ const SHAPES={
     if(i===1){cyl(30,3,0x4fa8d8,-12,2,-12,g,20);box(18,4,8,0x8a5a3b,-14,5,-14,g)}
     else if(i===2)for(let r=0;r<4;r++){box(70,3,9,0x8a5a3b,-8,3,-34+r*15,g);for(let x=-38;x<24;x+=12)mesh(new T.SphereGeometry(4,8,6),[0xe4572e,0x3fae7a,0xf2b705,0x8a4fbd][r],x,7,-34+r*15,g)}
     else for(let j=0;j<7;j++)tree(g,(j%4)*26-44,j<4?-36:-6);
-    mesh(new T.ConeGeometry(16,18,4),0xf4a261,32,10,14,g);box(22,7,12,0x8a5a3b,-30,5,28,g);cyl(2,6,0xff7b00,8,4,28,g)},
+    box(19,7,10,0x8a5a3b,-24,5,25,g);cyl(2,6,0xff7b00,-9,4,25,g)},
   farm:g=>{for(let i=0;i<5;i++){box(100,3,8,0x8a5a3b,0,3,-32+i*16,g);for(let x=-45;x<=45;x+=15)mesh(new T.ConeGeometry(4,11,6),i%2?0xe8c547:0x3f9b4f,x,10,-32+i*16,g)}block(g,24,18,20,0xb5332b,-38)},
   plant:g=>{block(g,96,40,46,0x6c7f8f);windows(g,92,22,5.5,1,6,0xffe27a);for(const x of[-32,0,32])gable(g,32,40,-18,0x41505c,x);cyl(6,80,0xa4513a,40,40,-38,g);for(const x of[-40,-28,-34])box(10,9,10,0xc99a5b,x,x===-34?14:5,24,g)},
   market:g=>{[0xe4572e,0x3fae7a,0xf2b705].forEach((c,i)=>{const x=-34+i*34;box(28,10,22,0x8a5a3b,x,5,-10,g);for(const d of[-12,12])box(2,28,2,0x555555,x+d,14,-10,g);gable(g,28,26,-10,c,x)})},
@@ -3821,7 +3921,214 @@ const Manual136=(()=>{
  return {mount,refresh,owns,step}
 })()
 
-function draw(){View127.draw();Manual136.refresh()}
+const Spirits140=(()=>{
+ const types=[
+  [1,'Hồ ly Tuyết','Hạ nhiệt',0x84dcff,'Cảm ơn bạn. Mình sẽ giữ cho trời dịu mát.'],
+  [2,'Thỏ Ngọc','Sưởi ấm',0xffa4bd,'Đôi tai mình đón được cả nắng sớm đấy!'],
+  [5,'Hươu Mưa','Gọi mưa khi đất khô',0x68e7ba,'Mình đang nghe tiếng đất gọi nước.'],
+  [8,'Cú Sao','Dịu gió và mưa lớn',0xb6a0ff,'Mình sẽ canh gió cho những chuyến tàu.']
+ ]
+ function point(w,i){
+  const a=w.islands[types[i][0]],p=a.pos
+  return [p[0]+a.r*(i===3?-.61:-.19),p[1]+.42,p[2]+a.r*(i===3?.14:.39)]
+ }
+ function init(w){
+  return w.spirits140??=types.map((t,i)=>({i,energy:48,visits:0,care:0,ready:0,casts:0}))
+ }
+ function exchange(w,n,i){
+  const r=init(w)[i],a=w.islands[types[i][0]],fed=r.energy<86&&a.food>=2&&a.water>=2
+  if(fed){a.food--;a.water--;r.energy=Math.min(100,r.energy+28);r.care++}
+  r.visits++;r.ready=S.t+120
+  const ask=fed?'Mình mang thức ăn và nước đến cho bạn.':'Hôm nay bạn thấy thế nào?'
+  const reply=fed?types[i][4]:r.energy<30?'Mình cần thêm thức ăn và nước.':'Mình khỏe. Cảm ơn bạn đã ghé chơi!'
+  r.last={at:S.t,id:n.id,name:n.name,ask,reply,fed}
+  Life123.log(Life123.init(n),fed?'Chăm sóc linh vật':'Trò chuyện',null,types[i][1])
+ }
+ function visit(w,n,move){
+  let i=n.spirit140
+  if(i==null){
+   if(n.care129||n.life124?.inside||!['AT_HOME','ARRIVED'].includes(n.state)||n.hp<60||n.energy<28||n.hunger>65||
+    n.id===S.link134?.ticket?.id||Mobility134.welcome(n)||S.t%1440<400||S.t%1440>1170||n.nextSpirit140>S.t)return false
+   i=types.findIndex(t=>t[0]===n.at)
+   if(i<0)return false
+   const r=init(w)[i]
+   if(r.ready>S.t||r.helper!=null)return false
+   n.spirit140=i;r.helper=n.id;n.state='WALKING_SPIRIT';n.goal='Thăm '+types[i][1];n.activity='Walk'
+  }
+  const r=init(w)[i],p=point(w,i)
+  if(!move(n,[p[0]+1.7,p[1],p[2]+2.3],2))return true
+  if(!n.chat140){
+   exchange(w,n,i);n.chat140=S.t+10
+   n.activity=r.last.fed?'Chăm sóc và trò chuyện':'Trò chuyện';n.state='TENDING'
+  }
+  if(S.t>=n.chat140){
+   n.nextSpirit140=S.t+480;delete r.helper;delete n.spirit140;delete n.chat140
+   n.state='WALKING_TO_DESTINATION';n.activity='Walk';n.goal='Trở về'
+  }
+  return true
+ }
+ function weather(m,at,track){
+  if(m.manualUntil||!S.sky12?.spirits140)return
+  for(const r of S.sky12.spirits140){
+   if(r.energy<2)continue
+   const field=['temp','temp','rainRate','wind'][r.i],before=m[field],rain=m.rainRate
+   if(r.i===0&&m.temp>29)m.temp=Math.max(29,m.temp-1)
+   if(r.i===1&&m.temp<18)m.temp=Math.min(18,m.temp+1)
+   if(r.i===2&&m.soil<32&&m.rainRate<1.5)m.rainRate=1.5
+   if(r.i===3){if(m.wind>25)m.wind=Math.max(25,m.wind-6);if(m.rainRate>10)m.rainRate=Math.max(10,m.rainRate-4)}
+   if(track&&(before!==m[field]||rain!==m.rainRate)){
+    r.energy-=2;r.casts++;r.effect={at,field,delta:m[field]-before,rain:m.rainRate-rain}
+   }
+  }
+ }
+ function status(i){
+  const r=S.sky12?.spirits140?.[i],a=types[i]
+  if(!r)return a[1]+' · '+a[2]
+  const l=r.last,e=r.effect
+  return [a[1]+' · '+S.sky12.islands[a[0]].name,a[2]+' · Cả hai thành phố',
+    'Sức mạnh '+r.energy+'/100 · '+r.visits+' lượt thăm · '+r.care+' lần chăm',
+    e?'Lần gần nhất · '+weatherClock11(e.at)+' · '+(e.field==='temp'?e.delta.toFixed(1)+' °C':(e.field==='wind'?'Gió '+e.delta.toFixed(1)+' km/h · ':'')+'Mưa '+e.rain.toFixed(1)+' mm/h'):'Chưa điều hòa thời tiết',
+    l?weatherClock11(l.at)+' · '+l.name+' “'+l.ask+'”\n'+a[1]+' “'+l.reply+'”':'Chưa có khách'].join('\n')
+ }
+ return {types,init,point,visit,weather,exchange,status}
+})()
+
+const Eye139=(()=>{
+ let external=false,shrine=-1,zoom=1,heading,autoChase=false
+ let box,who,read,watch=false,old,angle=0,previous,stamp,owner
+ const phase={walk:'Đi tới bến',board:'Lên tàu',out:'Bay đến',orient:'Đọc sơ đồ',visit:'Tham quan',returnWalk:'Quay về bến',back:'Bay về',home:'Xuống tàu'}
+ const tr={bus:'Xe buýt',walk:'Đi bộ',tram:'Tàu điện',car:'Ô tô',bike:'Xe đạp',Work:'Đi làm',Rest:'Nghỉ',Eat:'Ăn',Travel:'Di chuyển',Social:'Gặp gỡ',Shop:'Mua sắm',Walk:'Đi bộ',Wait:'Chờ',Study:'Học',AT_HOME:'Ở nhà',ARRIVED:'Đã đến',Welcome:'Đón khách',Navigate:'Tìm đường'}
+ const guest=()=>S.gateway123?.id===who?.id?S.gateway123:null
+ function close(){
+  autoChase=false;external=false
+  if(!who&&shrine<0){watch=false;return}
+  shrine=-1
+  who=null;watch=false;box.hidden=true
+  if(old){Sky.switchTo(old.city);focus=old.focus;if(old.mode!==gfxState.mode)gfxSet(old.mode,null,false)}
+  old=null
+ }
+ function follow(n,auto=false,chase=false){
+  if(!n)return
+  old??={mode:gfxState.mode,focus,city:Sky.active?'overview':'ground'}
+  external=chase;shrine=-1;zoom=1;heading=null;who=n;watch=auto;owner=S;angle=0;previous=null;stamp=null
+  if(gfxCanvas9())gfxSet('eco',null,false)
+  $('sky12').open=false;box.hidden=false
+  if(typeof n.id==='number')sel=n.id
+  sync(true)
+ }
+ function sync(force=false){
+  if(!who)return
+  if(owner!==S||who.dead){close();return}
+  const g=guest(),sky=g?g.pos[1]>=650:typeof who.id==='string'
+  if(force||sky!==Sky.active){
+   Sky.switchTo(sky?'npc':'ground')
+   if(sky&&!g){$('skyPick').value=who.slot;$('skyPick').dispatchEvent(new Event('change'))}
+   if(!sky)focus=true
+  }
+  if(!force&&stamp===S.t)return
+  stamp=S.t
+  const a=who.ai121?.working||{},o=a.observation,choice=a.action
+  const status=g?phase[g.phase]+' · '+(g.key==='sky'?'Vân Hà':'Quảng trường'):who.wait?'Chờ lối đi':who.trip?'Đến '+(safePlace(who.target)?.[2]||who.target):tr[who.activity]||who.activity||safePlace(who.at)?.[2]||'—'
+  const home=typeof who.id==='number'?who.home:null
+  const beds=home?count139(home)+'/'+limit139(home):S.sky12.people.filter(n=>n.life124?.house===who.life124?.house).length+'/'+beds139(S.sky12.islands[who.home],who.life124?.lot??0)
+  const goal=g?g.phase==='visit'&&!g.sight139?'Khám phá bến':g.craft?.model:tr[who.goal]||who.goal||tr[a.goal?.daily]||a.goal?.daily
+  const lines=[who.name+'   ·   '+(sky?'Trên mây':'Mặt đất')+'   ·   Nhà '+beds,status]
+  if(goal)lines.push((g?'Hành trình · ':'Mục tiêu AI gần nhất · ')+goal)
+  if(choice)lines.push('Quyết định gần nhất · '+(tr[choice.type]||choice.type)+(choice.state==='finished'?' (đã xong)':''))
+  const trace=choice?.trace139
+  if(trace?.options?.length){
+   const mode=trace.exploring?'Thử lựa chọn mới':choice.method==='fixed'?'Theo lịch':'Điểm ưu tiên'
+   lines.push(mode+' · '+trace.options.map(([k,v])=>(tr[k]||k)+' '+v).join(' / '))
+  }
+  if(o)lines.push('Lần quan sát gần nhất · '+(o.weather==='rain'?'Mưa':'Khô ráo')+(o.near?' · '+o.near.length+' người gần đó':''))
+  if(who.navR?.reason&&who.wait)lines.push('Giao thông · '+who.navR.reason)
+  if(g)lines.push('Năng lượng tàu · '+g.energy.toFixed(1)+' / 52')
+  if(gfxState.webglFailed)lines.push('Cần WebGL để xem góc nhìn 3D')
+  if(external)lines.unshift(g&&['board','out','back'].includes(g.phase)?'Bám tàu liên thành':'Bám theo NPC')
+  if(who.spirit140!=null||g?.chat140>S.t)lines.push(Spirits140.status(who.spirit140??3))
+  read.textContent=lines.join('\n')
+ }
+ function aim(camera,sky,avatar){
+  if(shrine>=0&&sky){
+   const p=Spirits140.point(S.sky12,shrine)
+   camera.position.set(p[0]+Math.sin(angle)*12*zoom,p[1]+5*zoom,p[2]+Math.cos(angle)*12*zoom)
+   camera.lookAt(p[0],p[1]+1.85,p[2]);camera.updateMatrixWorld();return
+  }
+  if(!who||sky!==Sky.active)return
+  const g=guest(),air=g&&['board','out','back'].includes(g.phase)
+  let p=g?.pos|| (sky?who.pos:[who.x-400,outdoorSurface(who.x,who.y)+1.25,who.y-350])
+  let h=avatar?.rotation.y??who.heading??0
+  if(g){
+   const q=air?g.path[g.index]:previous
+   if(q&&Math.hypot(q[0]-p[0],q[2]-p[2])>.01)h=Math.atan2(q[0]-p[0],q[2]-p[2])+(air?0:Math.PI)
+   else h=previous?.[3]??(sky?Math.PI/2:-Math.PI/2)
+   previous=[...p,h]
+  }
+  const y=air?(sky?2:6):sky?1.65:19
+  if(external){
+   if(!g&&avatar?.visible)p=avatar.position.toArray()
+   heading=heading==null?h:heading+.18*Math.atan2(Math.sin(h-heading),Math.cos(h-heading))
+   const range=(air?(sky?27:87):sky?9:58)*zoom
+   camera.position.set(p[0]-range*Math.sin(heading+angle),p[1]+y+range*.48,p[2]-range*Math.cos(heading+angle))
+   camera.lookAt(p[0],p[1]+y*.55,p[2]);camera.updateMatrixWorld();return
+  }
+  camera.position.set(p[0],p[1]+y,p[2])
+  camera.lookAt(p[0]+Math.sin(h+angle),p[1]+y-(air?.28:.09),p[2]+Math.cos(h+angle))
+  camera.updateMatrixWorld()
+ }
+ function mount(){
+  const tools=document.createElement('div')
+  tools.innerHTML='<button id="eyes139">Mắt NPC</button><button id="tour139">Theo chuyến liên thành</button>'
+  tools.innerHTML+='<button id="chase140">Bám theo NPC</button><button id="ship140">Bám tàu liên thành</button><br>'+Spirits140.types.map((t,i)=>'<button data-spirit="'+i+'">'+t[1]+'</button>').join('')
+  tools.onclick=e=>{
+   if(e.target.dataset.spirit==null)return
+   close();shrine=+e.target.dataset.spirit;owner=S;angle=0;zoom=1;stamp=null
+   old={city:Sky.active?'overview':'ground',mode:gfxState.mode,focus}
+   if(gfxCanvas9())gfxSet('eco',null,false)
+   Sky.switchTo('overview');$('sky12').open=false;box.hidden=false;frame()
+  }
+  $('sky12').querySelector('div').prepend(tools)
+  box=document.createElement('aside');box.id='eye139';box.hidden=true
+  box.style.cssText='position:absolute;z-index:8;left:9px;bottom:9px;width:min(325px,calc(100% - 18px));max-height:46%;overflow:auto;background:#0b2233ee;color:#ecffff;padding:11px;border:1px solid #589d9f;border-radius:14px;font:13px/1.5 system-ui'
+  box.innerHTML='<button aria-label="Nhìn trái">↶</button> <button aria-label="Nhìn phải">↷</button> <button>Thẳng</button> <button>Thoát</button> <button aria-label="Gần hơn">＋</button> <button aria-label="Xa hơn">−</button><div style="white-space:pre-line;margin-top:6px"></div>'
+  read=box.lastChild
+  $('stage').append(box)
+  const b=box.querySelectorAll('button')
+  b[0].onclick=()=>angle+=Math.PI/4;b[1].onclick=()=>angle-=Math.PI/4;b[2].onclick=()=>angle=0;b[3].onclick=close
+  b[4].onclick=()=>{zoom=Math.max(.65,zoom-.2);if(who)external=true}
+  b[5].onclick=()=>{zoom=Math.min(2,zoom+.2);if(who)external=true}
+  $('chase140').onclick=()=>follow(Sky.active?S.sky12.people[+$('skyPick').value]||S.sky12.people[0]:me(),false,true)
+  $('eyes139').onclick=()=>follow(Sky.active?S.sky12.people[+$('skyPick').value]||S.sky12.people[0]:me())
+  $('skyPick').addEventListener('change',()=>{if(who&&!guest()&&Sky.active&&who!==S.sky12.people[+$('skyPick').value])follow(S.sky12.people[+$('skyPick').value],false,external)})
+  $('ship140').onclick=()=>tour(true)
+  $('tour139').onclick=()=>tour(false)
+  function tour(chase){
+   autoChase=chase
+   if(watch&&!who){watch=false;return}
+   const g=S.gateway123||S.link134?.ticket
+   if(!g){$('tour139').textContent='Chờ chuyến kế tiếp…';watch=true;return}
+   follow([...S.npcs,...S.sky12.people].find(n=>n.id===g.id),true,chase)
+  }
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')close()})
+  $('cities127').addEventListener('click',()=>{close();watch=false},true)
+  $('sky12').addEventListener('click',e=>{if(e.target.dataset.view)close()},true)
+ }
+ function frame(){
+  if(watch&&S.gateway123&&who?.id!==S.gateway123.id)follow([...S.npcs,...S.sky12.people].find(n=>n.id===S.gateway123.id),true,autoChase)
+  if(shrine>=0){
+   if(owner!==S){close();return}
+   if(stamp!==S.t){stamp=S.t;read.textContent=Spirits140.status(shrine)}
+  }
+  const ship=$('ship140'),caption=watch&&!who&&autoChase?'Hủy chờ tàu':'Bám tàu liên thành'
+  if(ship&&ship.textContent!==caption)ship.textContent=caption
+  const button=$('tour139'),text=watch&&!who&&!autoChase?'Hủy chờ chuyến':'Theo chuyến liên thành'
+  if(button&&button.textContent!==text)button.textContent=text
+  sync()
+ }
+ return {mount,frame,aim,close,get external(){return external},get person(){return who},guest}
+})()
+
+function draw(){Eye139.frame();View127.draw();Manual136.refresh()}
 
 function drawSingle(before){
   if(sim9.training)return;
@@ -3875,7 +4182,14 @@ function drawSingle(before){
   const lz=Math.max(.28,Math.min(1,(focus?near:dist)/750));for(const k in builds){const b=builds[k];for(const c of b.children)if(c.isSprite)c.scale.set(96*lz,18*lz/b.scale.y,1)}
   rain.position.set(cx,0,cz);
   sun.position.set(cx+Math.cos((h-6)/12*Math.PI)*500,Math.max(150,day*600),cz+250);sun.target.position.set(cx,0,cz);
-  if(R.shadowMap&&gfx().shadow==='low'&&gfxState.frameNo%4===0)R.shadowMap.needsUpdate=true;Gateway123.groundView();GroundNavigation.labels();R.render(scene,cam);
+  if(R.shadowMap&&gfx().shadow==='low'&&gfxState.frameNo%4===0)R.shadowMap.needsUpdate=true;Gateway123.groundView();GroundNavigation.labels();
+  if(Eye139.person&&!Sky.active){
+   const actor=people[Eye139.person.id]
+   Eye139.aim(cam,false,actor)
+   if(actor&&!Eye139.external)actor.visible=false
+   if(!Eye139.external&&Eye139.guest()&&scene.userData.gateway123)scene.userData.gateway123.visible=false
+  }
+  R.render(scene,cam);
 }
 const fingers=new Map();let moved=0,gap=0;
 const zoom=v=>Sky.active?(dist=Math.max(4.5,Math.min(2300,v))):focus?near=Math.max(45,Math.min(600,v*near/dist)):dist=Math.max(300,Math.min(4000,v));
@@ -4475,6 +4789,24 @@ const GroundNavigation=(()=>{
  function passOnRight(a,p,d,sp,obs){
   if(d<6||a.junction||p[2]||p[3]||!['direct','last','walkTo'].includes(a.trip?.phase))return false
   if(typeof sidewalkSurface8!=='function'||!sidewalkSurface8(a.x,a.y)||!sidewalkSurface8(p[0],p[1]))return false
+  // On straight runs use two fixed tracks, 6.4 apart for 5.2-wide bodies.
+  // Preserve the original junction, door and boarding waypoints.
+  if(d>12&&typeof roadCol==='function'&&typeof roadRow==='function'){
+   const vert=Math.abs(p[1]-a.y)>Math.abs(p[0]-a.x)
+   const c=vert?roadCol(a.x):roadRow(a.y),side=(vert?a.x:a.y)-c
+   const end=(vert?p[0]:p[1])-c
+   if(side*end>0&&Math.abs(Math.abs(end)-19)<.1&&Math.abs(Math.abs(side)-20.5)<5){
+    const sign=Math.sign(vert?p[1]-a.y:p[0]-a.x)
+    const off=Math.sign(side)*21.5+(vert?-sign:sign)*3.8-side
+    const lateral=Math.max(-sp*.6,Math.min(sp*.6,off))
+    const forward=sign*Math.min(d-6,Math.sqrt(sp*sp-lateral*lateral))
+    const q=vert?[a.x+lateral,a.y+forward]:[a.x+forward,a.y+lateral]
+    if(sidewalkSurface8(...q)&&validateMovement(a,p,q,0,obs)){
+     commit(a,q,Math.atan2(q[0]-a.x,q[1]-a.y))
+     Object.assign(a.navR,{status:'NORMAL',reason:'',last:S.t});return true
+    }
+   }
+  }
   const vertical=Math.abs(p[0]-a.x)<=4.1
   if(!vertical&&Math.abs(p[1]-a.y)>4.1)return false
   const sign=Math.sign(vertical?p[1]-a.y:p[0]-a.x)
@@ -5417,12 +5749,14 @@ function transit(g,x0,x1,y0,y1,av){
   const existing=new Set();
   for(const l of linesForCity())for(let j=0;j<l.stops.length;j++){
     const s=l.stops[j];if(s.depot)continue;const x=s.platform[0]-400,z=s.platform[1]-350,key=x+':'+z;if(existing.has(key))continue;existing.add(key);
-    const st=new T.Group(),cp=shelterCenter8(s);st.position.set(cp[0]-400,0,cp[1]-350);st.rotation.y=Math.atan2(-s.dy,s.dx);g.add(st);
-    box(29,1.2,7,0xd9d8cd,0,2.5,0,st);box(30,1.5,9,l.type==='bus'?0x26728b:0xc95c51,0,17,0,st);
+    const st=new T.Group(),cp=shelterCenter8(s);st.name='stop141';
+    const routes=linesForCity().filter(a=>a.stops.some(b=>!b.depot&&b.platform[0]===s.platform[0]&&b.platform[1]===s.platform[1])).map(a=>(a.type==='bus'?'B':'T')+(a.i+1));st.position.set(cp[0]-400,0,cp[1]-350);st.rotation.y=Math.atan2(-s.dy,s.dx);g.add(st);
+    box(29,1.2,7,0xd9d8cd,0,2.5,0,st);box(30,1.5,9,l.type==='bus'?0x19738b:0xb34952,0,17,0,st);
+    box(29,.7,.6,0x92fffc,0,16.6,-4.5,st);glass(23,10,.5,0x72bcca,0,10,3.5,st,.42);
     for(const a of[-12,12])box(1.3,15,1.3,0x425664,a,9,-2,st);
     box(19,2.1,4.8,0x8a6745,0,4.6,1,st);box(1.2,16,1.2,0x354750,15,9,0,st);
     box(6,6,1.5,l.type==='bus'?0x26728b:0xc95c51,15,18,0,st);
-    sprite((l.type==='bus'?'B':'T')+(l.i+1)+' · '+s.name,23,st).scale.set(47,7,1);
+    sprite(routes.join(' / '),23,st).scale.set(30,6,1);
   }
   for(let i=0;i<lv('forest')*28;i++)tree(g,x0-70+(i*83)%(x1-x0+140)-400,y0-90-(i*47)%280-350)
 }
@@ -5862,10 +6196,10 @@ function specFor(k){
   if(homeLot(k)?.row)Object.assign(q,{w:46,d:51,h:34+(+k.slice(1)%3)*4,roof:[0x8a5c48,0x6f6d64,0x876552][+k.slice(1)%3]});
   if(k==='h3')q.d=40; if(k==='h2')q.h=Math.min(130,58+Math.floor(living().length/10)*13);
   if(k==='clinic'&&S.hosp)q.h+=28;
-  if(q.w>86){
+  if(q.w>78){
     const [cx,cy]=localWorld(k,0,0),vertical=Math.abs(Math.sin(angleOf(k)))>.5
     const offset=vertical?Math.abs(cy-roadRow(cy)):Math.abs(cx-roadCol(cx))
-    if(offset>=68)q.w=Math.min(q.w,2*(offset-27))
+    if(offset>=68)q.w=Math.min(q.w,2*(offset-31))
   }
   if(k[0]==='q')q={...archSpecs.shop,color:[0xf0bf91,0xd5b4c6,0x9fcbbd,0xa4b5c9,0xd5bcb0][+k.slice(1)%5]};
   if((S.fac?.[k]?.lv||1)>1)q.h+=12*(S.fac[k].lv-1);
@@ -5959,11 +6293,14 @@ function boulevard128(g,b){
  for(const vertical of [true,false]){
   const roads=vertical?b.av:b.rows,across=vertical?b.rows:b.av
   for(const r of roads)for(let i=1;i<across.length;i++){
-   const a=across[i-1]+43,z=across[i]-43
+   const join=v=>roundAt(vertical?r:v,vertical?v:r)?40:19
+   const a=across[i-1]+join(across[i-1]),z=across[i]-join(across[i])
    if(z<=a)continue
    for(const side of [-1,1]){
     const strip=(u,w,h,color)=>box(vertical?w:z-a,.18,vertical?z-a:w,color,(vertical?r+u:(a+z)/2)-400,h,(vertical?(a+z)/2:r+u)-350,g)
-    strip(side*22.5,6.8,1.65,0xe7cfad)
+    strip(side*17.6,7.1,1.68,0xe6d6b8)
+    strip(side*25.6,7.8,1.68,0xf2e4cb)
+    strip(side*21.4,.6,1.73,0x87aeb0)
     strip(side*13.6,.85,1.68,0xfdf5d7)
    }
   }
@@ -6023,10 +6360,10 @@ function architecture(g,k){
   for(const x of[-w/2+5,w/2-5]){cyl(3.5,4,0xa48564,x,3,GroundNavigation.planter(k,x),g,10);mesh(new T.SphereGeometry(4.2,9,7),0x5f8f61,x,7.2,GroundNavigation.planter(k,x),g)}
 }
 function riceField(parent,k){
-  const g=preserved(parent);g.position.z=-20;g.scale.z=.5
+  const g=preserved(parent);g.position.z=-19;g.scale.set(.68,1,.36);g.name='paddy141'
   const dock=Lots135.dockPoint(k),x=dock[0]-place(k)[0]-52
-  box(36,1.2,43,0x495865,x,1.15,22,parent)
-  for(const j of [-1,1])box(1,.45,39,0xffd86a,x+15*j,1.95,22,parent)
+  box(34,1.2,36,0x495865,x,1.15,17,parent)
+  for(const j of [-1,1])box(1,.45,34,0xffd86a,x+15*j,1.95,17,parent)
   const loading=sprite('Nhận lúa',17,parent);loading.position.set(x,17,4);loading.scale.set(38,9,1)
 
   const field=preserved(g),paddy=0x68875a;
@@ -6160,7 +6497,7 @@ function outerLandscape(g,b){
   }
 }
 function urbanGarden(g,px,py,i){
-  const q=new T.Group();q.position.set(px+52-400,0,py+45-350);g.add(q);
+  const q=new T.Group();q.scale.set(.7,1,.78);q.position.set(px+52-400,0,py+45-350);g.add(q);
   box(108,1.1,90,0x9abf88,0,0,0,q);const m=i%5;
   if(m===0){
     // Small landscaped pond, reed beds and a boardwalk.
@@ -6188,7 +6525,7 @@ function cityGardens(g,b,keys){
   const candidates=[];
   for(let y=30+135*Math.ceil((b.y0+20-30)/135);y+100<b.y1;y+=135){
     for(let x=20+140*Math.ceil((b.x0+15-20)/140);x+110<b.x1;x+=140){
-      if(occupied.has(x+':'+y)||keys.some(k=>{const p=place(k);return Math.abs(p[0]-x)<75&&Math.abs(p[1]-y)<65}))continue;
+      if(S.yards135?.sites?.some(s=>Math.abs(s.x-x-52)<109&&Math.abs(s.row-60-y-45)<82)||occupied.has(x+':'+y)||keys.some(k=>{const p=place(k);return Math.abs(p[0]-x)<75&&Math.abs(p[1]-y)<65}))continue;
       if(Math.abs(x+52-roadCol(x+52))<49)continue;
       if(y>=435&&y<975&&x>=20&&x<=720||hashF(x,y,7)>.57)candidates.push([x,y])
     }
@@ -6216,9 +6553,11 @@ function streets(keys){
     box(w,1.9,y1-y0+w,asphalt,x-400,.06,(y0+y1)/2-350,g);
     for(let y=y0+25;y<y1-10;y+=35)if(!rows.some(v=>Math.abs(v-y)<34))box(1.25,.3,15,0xecd08a,x-400,1.26,y-350,g);
     if(outer)for(const d of[-1,1])box(1.1,.23,y1-y0-18,0xf2efe3,x+d*14.1-400,1.22,(y0+y1)/2-350,g);
-    for(const d of[-19,19]){
+    for(const d of[-21.5,21.5]){
       let from=y0+21;
-      for(const y of rows){const end=y-(roundAt(x,y)?37:18);if(end>from)box(13,1.5,end-from,edge,x+d-400,.8,(from+end)/2-350,g);from=y+(roundAt(x,y)?37:18)}
+      for(const y of rows){const end=y-(roundAt(x,y)?37:18);if(end>from){
+        box(17,1.5,end-from,edge,x+d-400,.8,(from+end)/2-350,g);
+        box(.38,.12,end-from,0xfaf2d6,x+d-400,1.58,(from+end)/2-350,g);}from=y+(roundAt(x,y)?37:18)}
     }
   }
   // Continuous corner arcs seal the four outer road joins and soften the border.
@@ -6234,8 +6573,10 @@ function streets(keys){
 function scenery(g,x0,x1,y0,y1,av){
   lampMat??=new T.MeshLambertMaterial({color:0xffe9bd});
   for(let y=y0;y<=y1;y+=135){
-    for(const d of[-19,19]){
-      let from=x0+21;for(const x of av){const end=x-(roundAt(x,y)?37:18);if(end>from)box(end-from,1.4,13,0xb7c9c5,(from+end)/2-400,.85,y+d-350,g);from=x+(roundAt(x,y)?37:18)}
+    for(const d of[-21.5,21.5]){
+      let from=x0+21;for(const x of av){const end=x-(roundAt(x,y)?37:18);if(end>from){
+        box(end-from,1.4,17,0xb7c9c5,(from+end)/2-400,.85,y+d-350,g);
+        box(end-from,.12,.38,0xfaf2d6,(from+end)/2-400,1.58,y+d-350,g);}from=x+(roundAt(x,y)?37:18)}
     }
     for(let x=x0+72;x<x1;x+=170){if(av.some(v=>Math.abs(v-x)<35)||y===412&&x>587&&x<674)continue;
       const z=y-29;box(1.9,29,1.9,0x44575b,x-400,14.5,z-350,g);box(8,1.8,2,0x4a5b60,x+2-400,29,z-350,g);const b=new T.Mesh(new T.SphereGeometry(2.5,7,6),lampMat);b.position.set(x+5-400,28,z-350);g.add(b)
@@ -6535,9 +6876,13 @@ function occupiedAddresses(ignore=null){
 }
 function findAddress(d,ignore=null){
   const occ=occupiedAddresses(ignore),order=[d,...Object.keys(ZONES).filter(x=>x!==d)];
-  for(const area of order)for(const p of zoneCandidates[area])if(!occ.has(addressKey(p)))return{p:[...p],zone:area};
+  const platforms=[]
+  for(const line of networkMemo.lines)if(S.mob?.vehicles?.[line.id]?.signature===line.signature)
+   for(const stop of line.stops)if(!stop.depot)platforms.push(shelterCenter8(stop))
+  const clear=p=>!platforms.some(([x,y])=>Math.abs(x-p[0]-52)<71&&Math.abs(y-p[1]-45)<65)
+  for(const area of order)for(const p of zoneCandidates[area])if(!occ.has(addressKey(p))&&clear(p))return{p:[...p],zone:area};
   // Only when ordinary zoned blocks fill: extend the adjacent service corridor, without taking a housing plot.
-  for(let i=18;i<160;i++){const p=onGrid(d==='W'?-i:i,2);if(!occ.has(addressKey(p)))return{p,zone:d==='W'?'W':'E'}}
+  for(let i=18;i<160;i++){const p=onGrid(d==='W'?-i:i,2);if(!occ.has(addressKey(p))&&clear(p))return{p,zone:d==='W'?'W':'E'}}
   return null
 }
 function preferredArea(t){
@@ -6647,14 +6992,17 @@ function stationName(p,venueKeys){
   if(best&&d<150){const title=place(best)[2].replace(/^\S+\s+/,'').replace(/ · .*/,'');return title}
   return 'Phố '+HUB_LABEL[zoneAt([p[0]-52,p[1]-45])];
 }
-function loopRoute(type,i,points,name,venueKeys){
+function loopRoute(type,i,points,name,venueKeys,stops141=[]){
   // A stop is always on a through road segment, away from the gate of an intersection.
   const pp=splitRoad([...points,points[0]]),nodes=[];
   for(let j=0;j<pp.length-1;j++){
     const a=pp[j],b=pp[j+1],dx=Math.sign(b[0]-a[0]),dy=Math.sign(b[1]-a[1]),length=md(a,b);
     if(length<2)continue;nodes.push({p:a});
     const fractions=length>190?[.25,.75]:[.5];
-    for(const f of fractions){const x=a[0]+(b[0]-a[0])*f,y=a[1]+(b[1]-a[1])*f,platform=[x-dy*19,y+dx*19];nodes.push({p:[x,y],stop:{x,y,dx,dy,pos:[x-dy*6,y+dx*6],platform,name:stationName(platform,venueKeys)}})}
+    for(const f of fractions){
+     const point139=stop139(a,dx,dy,length,f,type,stops141)
+     if(!point139)continue
+     const [x,y]=point139,platform=[x-dy*19,y+dx*19];nodes.push({p:[x,y],stop:{x,y,dx,dy,pos:[x-dy*6,y+dx*6],platform,name:stationName(platform,venueKeys)}})}
   }
   const indices=nodes.map((n,j)=>n.stop?j:-1).filter(j=>j>=0),stops=indices.map(j=>nodes[j].stop);
   const names={};stops.forEach(s=>{names[s.name]=(names[s.name]||0)+1;if(names[s.name]>1)s.name+=' '+names[s.name]});
@@ -6674,14 +7022,14 @@ function linesCore9(){
     {name:'Bắc – Tây · khu dân cư & dịch vụ',p:[[left,north],[702,north],[702,142],[422,142],[422,412],[left,412]]},
     {name:'Đông · khu dân cư & thương mại',p:[[422,-128],[right,-128],[right,547],[422,547],[422,277],[Math.max(702,right-280),277],[Math.max(702,right-280),142],[422,142]]}
   ];
-  const lines=[];
+  const lines=[],stops141=[];
   for(const type of ['bus','tram'])for(let i=0;i<lv(type);i++){
     const idx=u.routes[type+i]??(type==='bus'?i%4:(i===0?0:i===1?3:2)),route=loops[idx];
     const busPoints=[loops[0].p,[[702,412],[142,412],[142,south],[702,south]],[[left,north],[702,north],[702,412],[left,412]],[[422,-128],[right,-128],[right,547],[702,547],[702,412],[422,412]]];
     let p=(type==='bus'?busPoints[idx]:route.p).map(([x,y])=>[clipX(x),clipY(y)]).filter((p,j,A)=>!j||md(A[j-1],p)>0);
     if(p.length>1&&md(p[0],p.at(-1))===0)p.pop();
     if(p.length<4)p=[[142,7],[702,7],[702,412],[142,412]];
-    const line=loopRoute(type,i,p,route.name,keys);if(line.stops.length)lines.push(terminalize7(line))
+    const line=loopRoute(type,i,p,route.name,keys,stops141);if(line.stops.length)lines.push(terminalize7(line))
   }
   const rows=keys.map(k=>{const a=streetAccess(k);let best=null,dist=Infinity;for(const l of lines)for(const s of l.stops){const gap=md(a,s.platform);if(gap<dist){best={line:l.id,stop:s.name};dist=gap}}return{k,d:venueDistrict(k),distance:dist,covered:dist<=210,...best}});
   networkMemo={key,lines,coverage:{rows,percent:Math.round(100*rows.filter(r=>r.covered).length/Math.max(1,rows.length))}};
@@ -6907,7 +7255,7 @@ function shelterCost(){return 2+Math.max(0,habitatSites().length-1)*1.25+rescueL
 function renderShelter(g,k){
   if(k!=='park'&&!k.startsWith('e')&&kind(k)!=='park')return;
   // Open rescue pavilion with low fence and water trough. Leave the center path clear.
-  const x=31,z=24;
+  const x=18,z=19;
   if(k==='park'){cyl(16,.8,0x729b77,-24,1.6,-19,g,24);cyl(14,1,0x69aeb9,-24,2,-19,g,24);for(const dx of[-14,14])cyl(2,4,0x78945f,-24+dx,3,-19,g,7);}
   box(31,1.2,24,0xbcb6a0,x,1,z,g);
   for(const dx of[-13,13])for(const dz of[-10,10])box(1.6,14,1.6,0x8c7c62,x+dx,7,z+dz,g);
@@ -7086,11 +7434,12 @@ function initIdentities(){
 }
 const shortName=n=>String(n?.name||'').split(' ').slice(-2).join(' ');
 function newNPC(){
-  const gender=Math.random()<.5?'F':'M',name=vietnameseName(gender),n={id:S.npcs.length,name,gender,identity5:true,face:gender==='F'?'👩':'👨',trait:pick(Object.keys(TRAITS)),job:pick(openJobs())||'Công nhân',home:'h'+rnd(4),money:50+rnd(100),energy:80,fun:60,social:60,dx:rnd(70)-35,dy:rnd(24)-12,off:rnd(10)/10,at:null,plan:'',say:'',sayT:0,path:[],q:{},s:null,a:0,steps:0,grp:rnd(3),debt:0,sick:0,biz:null,poor:0,ban:0,away:null};
+  const gender=Math.random()<.5?'F':'M',name=vietnameseName(gender),n={id:S.npcs.length,name,gender,identity5:true,face:gender==='F'?'👩':'👨',trait:pick(Object.keys(TRAITS)),job:pick(openJobs())||'Công nhân',home:open139('h'+rnd(4)),money:50+rnd(100),energy:80,fun:60,social:60,dx:rnd(70)-35,dy:rnd(24)-12,off:rnd(10)/10,at:null,plan:'',say:'',sayT:0,path:[],q:{},s:null,a:0,steps:0,grp:rnd(3),debt:0,sick:0,biz:null,poor:0,ban:0,away:null};
   ensure(n);n.appearance=appearanceSeed(n);n.born=today()-(20+rnd(25))*YEAR;n.hp=85+rnd(15);n.skill=rnd(40);n.spouse=null;n.parents=[];
   [n.x,n.y]=spot(n,n.home);n.at=n.plan=n.target=n.home;S.npcs.push(n);Academy126.prepare(UnifiedNPCAI.state(n),'ground');if(S.moneyLog)accountsInit();if(S.mob)mobilityInit();return n
 }
 function addKid(a,b){
+  if(count139(a.home)>=limit139(a.home))return;
   const gender=Math.random()<.5?'F':'M',surnameInfo=familySurname8(a,b),name=vietnameseName(gender,surnameInfo.surname);
   const s=city5(),id=100000+(++s.kidSeq);const k={id,name,gender,identity5:true,born:today(),p:[a.id,b.id],surname8:surnameInfo};k.appearance=appearanceSeed(k);
   S.kids.push(k);Life123.init(k);S.stat.born++;feel(a,0,45);feel(b,0,45);say('👶 '+a.name+' và '+b.name+' đón bé '+name)
@@ -7098,7 +7447,7 @@ function addKid(a,b){
 function grow(k){
   const i=S.kids.indexOf(k);if(i<0)return;S.kids.splice(i,1);const n=newNPC(),ps=k.p.map(id=>S.npcs[id]).filter(x=>x&&!x.dead);
   Object.assign(n,{name:k.name,gender:k.gender,identity5:true,appearance:k.appearance,surname8:k.surname8,face:k.gender==='F'?'👩':'👨',born:k.born,parents:k.p,money:0,skill:0});Life123.graduate(n,k);
-  if(ps.length){n.home=ps[0].home;[n.x,n.y]=spot(n,n.home);n.at=n.plan=n.target=n.home}
+  if(ps.length){n.home=open139(ps[0].home,[n]);[n.x,n.y]=spot(n,n.home);n.at=n.plan=n.target=n.home}
   if(n.fin)n.fin.opening=n.money;ps.forEach(x=>S.bond[key(x.id,n.id)]=75);say('🎓 '+n.name+' đã trưởng thành và đi làm '+n.job)
 }
 function sculptHead(parent,skin,p){
@@ -7147,6 +7496,7 @@ function syncLease(i){
 }
 function moveHousehold(n,k){
   const group=household(n),previous=new Set(group.map(m=>m.home));
+  if(!fits139(k,group))return false;
   for(const m of group){
     const old=m.home;m.home=k;m.s=null;
     if(!m.away&&!m.outing5&&!m.petPending&&(m.at===old||m.target===old||m.plan===old)){m.lock=0;go(m,k,true)}
@@ -7157,7 +7507,7 @@ function moveHousehold(n,k){
 }
 function evict(i){
   const people=residentsOf(i),done=new Set();
-  for(const n of people){if(done.has(n.id))continue;household(n).forEach(m=>done.add(m.id));moveHousehold(n,'h'+n.id%4)}
+  for(const n of people){if(done.has(n.id))continue;household(n).forEach(m=>done.add(m.id));moveHousehold(n,open139('h'+n.id%4,household(n)))}
   if(S.lots[i]){S.lots[i].tenant=null;S.lots[i].arrears=0}
 }
 function housingOccupied(){
@@ -7210,6 +7560,7 @@ function expand(d){
 function housingMaintenance(){return cityLots().filter(L=>L.house).length*.8}
 function availableTo(n,i,action){
   const L=S.lots[i];if(!L||!n||n.dead||n.away)return false;const group=household(n),occupied=residentsOf(i),ours=occupied.every(m=>group.some(g=>g.id===m.id)),ownerNPC=L.own!==null?S.npcs[L.own]:null;
+  if((L.house||action==='build')&&!fits139('z'+i,group))return false;
   if(action==='build')return !L.house&&ownerNPC&&group.includes(ownerNPC);
   if(action==='rent')return L.house&&!L.ask&&(L.own===null||!group.includes(ownerNPC))&&(!occupied.length||ours)&&(L.tenant===null||group.some(m=>m.id===L.tenant))&&(!n.home.startsWith('z')||n.home!=='z'+i);
   if(action==='buy')return (L.own===null||L.ask>0)&&(!occupied.length||ours)&&(!ownerNPC||!group.includes(ownerNPC));
@@ -7508,8 +7859,8 @@ function housingPanel(){
   const tenure=L?(g.some(m=>m.id===L.own)?'Sở hữu':L.tenant!==null?'Đang thuê':'Ở cùng gia đình'):'Nhà ở chung';
   const options=data.map((l,i)=>[l,i]).filter(([l,i])=>(houseFilter==='all'||housingZone(l)===houseFilter)&&(houseKind==='all'||houseKind==='house'&&l.house||houseKind==='land'&&!l.house||houseKind==='mine'&&(g.some(m=>m.id===l.own)||n.home==='z'+i)||houseKind==='open'&&(availableTo(n,i,'buy')||availableTo(n,i,'rent')||availableTo(n,i,'build'))));
   const button=(i,a,price,label)=>'<button class="compact '+(a==='view'?'':'primary4')+'" data-lot="'+i+'" data-housing-action="'+a+'"'+(a!=='view'&&(VIEW||savings<price)?' disabled':'')+'>'+label+'</button>';
-  el.innerHTML='<div class="metrics">'+statCard('Nhà công còn trống',available)+statCard('Đất công',land)+statCard('Nhà công đang thuê',leased)+statCard('Thu tiền thuê tích lũy',fmt(u.rent))+'</div><div class="pet-current"><b>'+hesc(n.name)+' · '+(isF(n)?'Nữ':'Nam')+'</b><small>'+g.length+' người lớn · '+householdChildren(n)+' con · '+tenure+'</small><small>Tiết kiệm hộ sau dự phòng: '+fmt(savings)+'</small><small>Đang ở: '+hesc(place(n.home)[2])+'</small><button class="compact" data-housing-action="home">Xem nơi ở</button></div><p class="industry-note">Hộ gia đình góp tiền mua/thuê, giữ tối thiểu $15/người khi mua. Nhà cho thuê trả phí mỗi ngày; 3 ngày không trả thì về nhà chung. Phí nhà/đất công vào quỹ thành phố.</p>'+options.map(([l,i])=>{const city=l.own===null,price=city?(l.house?housePrice(l):landPrice(l)):l.ask,res=residentsOf(i),status=l.house?(res.length?'Có '+res.length+' cư dân':'Còn trống'):'Đất chưa xây';
-    return '<article class="animal-card"><div class="animal-emoji">'+(l.house?'🏘️':'🚩')+'</div><div class="animal-text"><b>'+ (l.house?'Nhà':'Đất')+' '+(i+1)+' · '+hesc(ZONES[housingZone(l)])+'</b><small>'+status+' · '+(city?'Thành phố':hesc(shortName(S.npcs[l.own])))+(l.ask?' · Đang bán':'')+'</small><small>'+(l.house?'Tình trạng '+Math.round(l.condition??100)+'% · '+fmt(rentPrice(l))+'/ngày':'Chi phí tự xây '+fmt(buildPrice(l)))+'</small><div class="decision-row">'+button(i,'view',0,'Xem')+(availableTo(n,i,'rent')?button(i,'rent',rentPrice(l),'Thuê '+fmt(rentPrice(l))+'/ngày'):'')+(availableTo(n,i,'buy')?button(i,'buy',price,'Mua '+fmt(price)):'')+(availableTo(n,i,'build')?button(i,'build',buildPrice(l),'Xây '+fmt(buildPrice(l))):'')+'</div></div></article>'
+  el.innerHTML='<div class="metrics">'+statCard('Cư trú tại nhà đã chọn',count139(n.home)+' / '+limit139(n.home))+statCard('Nhà công còn trống',available)+statCard('Đất công',land)+statCard('Nhà công đang thuê',leased)+statCard('Thu tiền thuê tích lũy',fmt(u.rent))+'</div><div class="pet-current"><b>'+hesc(n.name)+' · '+(isF(n)?'Nữ':'Nam')+'</b><small>'+g.length+' người lớn · '+householdChildren(n)+' con · '+tenure+'</small><small>Tiết kiệm hộ sau dự phòng: '+fmt(savings)+'</small><small>Đang ở: '+hesc(place(n.home)[2])+'</small><button class="compact" data-housing-action="home">Xem nơi ở</button></div><p class="industry-note">Hộ gia đình góp tiền mua/thuê, giữ tối thiểu $15/người khi mua. Nhà cho thuê trả phí mỗi ngày; 3 ngày không trả thì về nhà chung. Phí nhà/đất công vào quỹ thành phố.</p>'+options.map(([l,i])=>{const city=l.own===null,price=city?(l.house?housePrice(l):landPrice(l)):l.ask,res=residentsOf(i),status=l.house?(res.length?'Có '+res.length+' cư dân':'Còn trống'):'Đất chưa xây';
+    return '<article class="animal-card"><div class="animal-emoji">'+(l.house?'🏘️':'🚩')+'</div><div class="animal-text"><b>'+ (l.house?'Nhà':'Đất')+' '+(i+1)+' · '+hesc(ZONES[housingZone(l)])+(l.house?' · '+count139('z'+i)+'/'+limit139('z'+i)+' người':'')+'</b><small>'+status+' · '+(city?'Thành phố':hesc(shortName(S.npcs[l.own])))+(l.ask?' · Đang bán':'')+'</small><small>'+(l.house?'Tình trạng '+Math.round(l.condition??100)+'% · '+fmt(rentPrice(l))+'/ngày':'Chi phí tự xây '+fmt(buildPrice(l)))+'</small><div class="decision-row">'+button(i,'view',0,'Xem')+(availableTo(n,i,'rent')?button(i,'rent',rentPrice(l),'Thuê '+fmt(rentPrice(l))+'/ngày'):'')+(availableTo(n,i,'buy')?button(i,'buy',price,'Mua '+fmt(price)):'')+(availableTo(n,i,'build')?button(i,'build',buildPrice(l),'Xây '+fmt(buildPrice(l))):'')+'</div></div></article>'
   }).join('')+(options.length?'':'<small>Không có lô phù hợp. Hãy đổi bộ lọc hoặc đề xuất xây mới.</small>')
 }
 function naturePanel(){
@@ -8154,7 +8505,7 @@ function signalPosts8(){return [[-29,29,true],[29,-29,true],[-29,-29,false],[29,
 function priorityPosts8(c){
   const h=c.axis==='v',out=[];for(const d of [-1,1])out.push({x:c.x+(h?d*34:d*30),y:c.y+(h?-d*30:d*34),h,yield:true},{x:c.x+(!h?d*34:d*30),y:c.y+(!h?-d*30:d*34),h:!h,yield:false});return out
 }
-function shelterCenter8(s){return[s.platform[0]-s.dy*10,s.platform[1]+s.dx*10]}
+function shelterCenter8(s){return[s.platform[0]-s.dy*14,s.platform[1]+s.dx*14]}
 const PED_CELL8=28;
 const gridKey8=(x,y)=>Math.floor(x/PED_CELL8)+':'+Math.floor(y/PED_CELL8);
 function gridAdd8(grid,o){const k=gridKey8(o.x,o.y);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(o)}
@@ -8194,7 +8545,7 @@ function pedRadius8(a){return a.child?1.6:2.6}
 function sidewalkSurface8(x,y){
   const rx=roadCol(x),ry=roadRow(y),dx=Math.abs(rx-x),dy=Math.abs(ry-y);
   if(roundAt(rx,ry)&&dx<42&&dy<42)return Math.abs(dx-38)<=4.0&&dy>=16&&dy<=42||Math.abs(dy-38)<=4.0&&dx>=16&&dx<=42;
-  return dx>=15&&dy>=15&&(dx<=24||dy<=24)
+  return dx>=15.6&&dy>=15.6&&(dx<=27.4||dy<=27.4)
 }
 function allowedWalk8(a,p,q){
   const phase=a.trip?.phase,meta=p[2];
@@ -8623,14 +8974,14 @@ function drawCanvas9(){
   const lp=[];for(let i=0;i<32;i++){const a=i*Math.PI/16;lp.push([b.x1+150+122*Math.cos(a),b.y1+230+75*Math.sin(a)])}poly(lp,'#63a5b7');
   for(const s of Object.values(world.layout.sites)){line(s.points,'#d7c4a0',s.key==='nature:hike'?7:11);dot(...s.center,0,19,'#e6c994');if(vis(...s.center,40)&&scale>.25)textAt(...s.center,8,s.data.title)}
   rect(b.x0-19,b.y0-19,b.x1-b.x0+38,b.y1-b.y0+38,night9?'#697c68':'#a2b58e');
-  for(const x of b.av){rect(x-16,b.y0-150,32,b.y1-b.y0+300,'#c6c9bd');rect(x-12,b.y0-150,24,b.y1-b.y0+300,'#475762');line([[x,b.y0-150],[x,b.y1+150]],'#dfd6a2',1.3,[12,12])}
-  for(const y of b.rows){rect(b.x0-150,y-16,b.x1-b.x0+300,32,'#c6c9bd');rect(b.x0-150,y-12,b.x1-b.x0+300,24,'#475762');line([[b.x0-150,y],[b.x1+150,y]],'#dfd6a2',1.3,[12,12])}
+  for(const x of b.av){rect(x-30,b.y0-150,60,b.y1-b.y0+300,'#ebddc2');rect(x-12,b.y0-150,24,b.y1-b.y0+300,'#475762');line([[x,b.y0-150],[x,b.y1+150]],'#dfd6a2',1.3,[12,12])}
+  for(const y of b.rows){rect(b.x0-150,y-30,b.x1-b.x0+300,60,'#ebddc2');rect(b.x0-150,y-12,b.x1-b.x0+300,24,'#475762');line([[b.x0-150,y],[b.x1+150,y]],'#dfd6a2',1.3,[12,12])}
   for(const j of world.signals){if(!vis(j.x,j.y,30))continue;if(j.type==='round'){dot(j.x,j.y,0,33,'#465763');dot(j.x,j.y,0,15,'#9cbd80')}else if(j.type==='signal'){dot(j.x+18,j.y+18,5,3,color9(signalColor(j.x,j.y,true)));dot(j.x-18,j.y-18,5,3,color9(signalColor(j.x,j.y,false)))} }
   for(const l of world.lines)for(const st of l.stops){if(vis(...st.platform,20))rect(st.platform[0]-4,st.platform[1]-4,8,8,'#e1bd68')}
-  for(const a of world.parks){if(!vis(a.x,a.y,70))continue;const {p,k,t,x,y}=a;rect(p[0],p[1],104,84,k==='_bus'?'#adb8ad':t==='farm'?'#9c985a':'#94bd77');
-    if(k==='_pond')dot(x,y,0,37,'#63a8c1');else if(t==='farm'){const dock=Lots135.dockPoint(k);rect(dock[0]-18,dock[1]-21,36,42,'#465559');const crop=S.industry.sites[k]?.crop||0;for(let i=0;i<5;i++)rect(p[0]+5,p[1]+4+i*7,94,5,crop>.78?'#d5b64d':'#789e50')}
+  for(const a of world.parks){if(!vis(a.x,a.y,70))continue;const {p,k,t,x,y}=a;rect(x-38,y-35,76,70,k==='_bus'?'#adb8ad':t==='farm'?'#9c985a':'#94bd77');
+    if(k==='_pond')dot(x,y,0,37,'#63a8c1');else if(t==='farm'){const dock=Lots135.dockPoint(k);rect(dock[0]-17,dock[1]-18,34,36,'#465559');const crop=S.industry.sites[k]?.crop||0;for(let i=0;i<5;i++)rect(p[0]+17,p[1]+12+i*6,70,4,crop>.78?'#d5b64d':'#789e50')}
     else if(k==='_bus'){rect(p[0]+6,p[1]+8,92,13,'#3d8ea7',3);for(let i=0;i<4;i++)rect(p[0]+15,p[1]+30+i*13,65,1,'#f4da88')}
-    else if(t==='square')dot(x,y,0,18,'#68aebf');if(scale>.33&&gfx().labels!=='off')textAt(x,y+37,0,p[2],undefined,9)
+    else if(t==='square'){dot(x-11,y-10,0,23,'#68aebf');rect(x+19,y-4,26,24,'#415164');dot(x+32,y+8,0,7,'#72ddce')};if(scale>.33&&gfx().labels!=='off')textAt(x,y+37,0,p[2],undefined,9)
   }
   const objects=[];
   for(const t of world.trees)if(vis(t[0],t[1],35))objects.push({z:depth(t[0],t[1]),fn:()=>{dot(t[0],t[1],0,8,'#526f4a');if(iso){line([[t[0],t[1],0],[t[0],t[1],15]],'#78573c',3);dot(t[0],t[1],22,10,t[2]===0?'#41774f':'#659950')}else dot(t[0],t[1],0,9,'#659950')}});
@@ -8728,6 +9079,7 @@ function wxAdvance11(w,at,c,track=true){
   w.direction=(w.direction+j()*(f===3?26:10)+360)%360;
   const target=f===0||f===1?0:f===2?1.5+wxRand11(w)*7:12+wxRand11(w)*23;
   w.rainRate=wxClamp11(wxMix11(w.rainRate,target,(f<=1?.55:.42)*k),0,40);if(w.rainRate<.12)w.rainRate=0;
+  Spirits140.weather(w,at,track)
   w.code=w.rainRate>=10&&(w.wind>=25||f===3)?3:w.rainRate>=.3?2:w.cloud>=49?1:0;
   const mm=w.rainRate*dt/60,daylight=at%1440>=360&&at%1440<1080,evap=(daylight?1.15:.48)*(1+(w.temp-22)*.025)*(1-w.cloud*.006)*(1+w.wind*.012);
   w.wetness=wxClamp11(w.wetness+mm*7-evap*k,0,100);
@@ -9678,7 +10030,55 @@ function makeSky(w,detail){
   }
  }
 
+ const sanctuaries=Spirits140.types.map((t,i)=>{
+  const p=Spirits140.point(w,i),base=group(scene12,...p),body=group(base),c=t[3],ivory=0xfff0cb
+  const orb=(parent,x,y,z,u,v,d,color,light=false)=>shape(parent,'bead',color,x,y,z,u,v,d,light?'glow':'pearl')
+  shape(base,'drum',0x24475a,0,.06,0,2.55,.22,2.55)
+  shape(base,'hoop',c,0,.22,0,2.35,2.35,2.35,'glow',pi/2)
+  const face=group(body,0,i===2?2.5:2,0)
+  orb(body,0,1.12,-.14,.84,1,.79,c)
+  orb(body,0,1,.41,.59,.78,.4,ivory)
+  orb(face,0,0,0,1,.89,.85,c)
+  for(const s of [-1,1]){
+   orb(body,.48*s,.39,.34,.28,.22,.36,ivory)
+   if(i===3){
+    orb(body,s*.83,1.3,-.1,.34,.83,.45,0x5949ae).rotation.z=s*.28
+    orb(face,.42*s,.03,.57,.49,.47,.31,ivory)
+   }else{
+    const h=i===1?1.04:.48
+    orb(face,s*.57,.72+h*.39,0,.31,h,.25,c).rotation.z=-s*.28
+    orb(face,s*.57,.72+h*.39,.12,.17,h*.76,.17,ivory).rotation.z=-s*.28
+   }
+   const size=i===3?.28:.145
+   orb(face,.42*s,.03,i===3?.84:.76,size,size*1.25,.13,0x132438)
+   orb(face,.42*s-.035,.10,i===3?.96:.87,.05,.06,.03,0xffffff,true)
+   if(i===2){
+    for(let j=0;j<3;j++)orb(face,s*(.68+.26*j),1+.37*j,-.21,.095,.49,.115,0xffc14a,true).rotation.z=-s*.54
+    orb(face,s*.96,1.85,-.21,.08,.48,.08,0xffc14a,true)
+   }
+  }
+  orb(face,0,-.21,.85,.165,i===3?.24:.11,.15,i===3?0xffae39:0x453347)
+  if(i===0)for(let j=-2;j<=2;j++){
+   const f=group(body,0,.76,-.7);f.rotation.z=j*.59
+   orb(f,0,1,0,.42,1.24,.48,0x329ddd)
+   orb(f,0,2,0,.32,.54,.35,ivory)
+  }
+  shape(face,'hoop',0xffd58a,0,i===1||i===2?2.64:1.6,0,.71,.71,.71,'glow',pi/2)
+  return {base,body,face}
+ })
+ function guardians140(){
+  sanctuaries.forEach(({base,body,face},i)=>{
+   base.visible=base.position.distanceTo(cam.position)<(low?185:425)
+   if(!base.visible)return
+   const r=w.spirits140?.[i]
+   body.position.y=.16+.09*sin(S.t*.24+i)
+   body.rotation.y=r?.helper!=null?.64:.2*sin(S.t*.07+i)
+   face.rotation.x=(r?.helper!=null?.16:.045)*sin(S.t*.45)
+  })
+ }
+
  const shuttle=aircraft({type:'Civic',id:'gateway'})
+ for(const u of [-1,1])for(const z of [-1.45,1.45])shape(shuttle.g,'hoop',teal,u*1.96,1,z,.86,.86,.86,'glow',pi/2)
  const idleSky=aircraft({type:'Civic',id:'S-08'})
  idleSky.simple.visible=false
  const port=w.islands[8]
@@ -9707,7 +10107,7 @@ function makeSky(w,detail){
   }
   const subject=selected(world)
   cut=mode==='npc'?subject?.life124?.inside:mode==='building'&&dist<30?subject?.key:null
-  standing(world);camera(world,dt);atmosphere()
+  standing(world);camera(world,dt);Eye139.aim(cam,true,actors[Eye139.person?.slot]?.human.g);guardians140();atmosphere()
   projection.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);frustum.setFromProjectionMatrix(projection)
   const visible=[]
   let key=''
@@ -9732,6 +10132,13 @@ function makeSky(w,detail){
   distant.visible=distant.count>0
   distant.userData.ids.length=distant.count
   if(distant.visible)distant.instanceMatrix.needsUpdate=distant.instanceColor.needsUpdate=true
+  if(Eye139.person&&!Eye139.external){
+   if(Eye139.guest()){walker.visible=false;if(!walker.visible&&['out','back','board'].includes(trip.phase))shuttle.g.visible=false}
+   else{
+    const actor=actors[Eye139.person.slot]
+    if(actor)actor.human.g.visible=false
+   }
+  }
   R.render(scene12,cam)
  }
  function dispose(){
@@ -9828,7 +10235,7 @@ function door(a,k){
 function add(w,child=false,parents=[]){
  const k=w.people.length
  let home=child?w.people[parents[0]].home:k<6?1:2
- const vacancy=i=>i.capacity>w.people.filter(n=>n.home===i.id).length
+ const vacancy=i=>i.capacity>w.people.filter(n=>n.home===i.id).length&&i.buildings.some((_,j)=>space139(w,i,j))
  if(!vacancy(w.islands[home]))home=w.islands.find(vacancy).id
  const a=w.islands[home],pad=a.pads[k]
  const job=[5,4,3,6,7,0,8][k%7]
@@ -9954,6 +10361,7 @@ function life(w,n){
  n.energy=Math.max(0,n.energy-.025)
  if(v.path.length){fly(w,n,v);return}
  if(n.bridge129)return cross129(w,n)
+ if(!n.care129&&Spirits140.visit(w,n,move))return
  if(care129(w,n))return
  if(Space125.advance(n,move))return
  Space125.work(w,n)
@@ -10074,7 +10482,7 @@ function contract(w,n){
 }
 function step(){
  const w=world();w.time=S.t
- animals129(w);Mobility134.wildlife(w);Park125.schedule(w);for(const n of guests())contract(w,n)
+ Spirits140.init(w);animals129(w);Mobility134.wildlife(w);Park125.schedule(w);for(const n of guests())contract(w,n)
  for(const n of w.people){life(w,n);w.fleet[n.slot].state=n.bridge129||n.care129||w.fleet[n.slot].at!==n.at&&!w.fleet[n.slot].passenger?"Parked":n.state}
  if(S.t%60===0)economy(w)
 }
@@ -10107,14 +10515,14 @@ function mount(){
  const style=document.createElement('style')
  style.textContent=`
  #sky12{position:absolute;left:10px;top:49px;z-index:6;color:#e6f5ff;background:#102535ed;border:1px solid #ffffff30;border-radius:14px;max-width:calc(100% - 95px);max-height:calc(100% - 65px);overflow:auto;font:12px/1.55 system-ui;box-shadow:0 6px 20px #11233135}
- #sky12 summary{cursor:pointer;font-weight:700;letter-spacing:.5px;color:#95f3d9;padding:9px 13px}
+ #sky12[open]{max-height:calc(100% - 64px);overflow:auto} #sky12 summary{cursor:pointer;font-weight:700;letter-spacing:.5px;color:#95f3d9;padding:9px 13px}
  #sky12 div{padding:0 12px 10px;width:252px;max-width:100%;box-sizing:border-box}
  #sky12 button,#sky12 select{min-height:30px;font-size:12px;padding:5px 8px;margin:2px;color:white;border:1px solid #ffffff22;background:#264557;border-radius:7px}
  #sky12 button.on{background:#167764} #skyRead{display:block;white-space:pre-line;margin-top:7px}
  `
  document.head.append(style)
  ui=document.createElement('details');ui.id='sky12'
- ui.innerHTML='<summary>☁ Hai thành phố · 13.8</summary><div>'+['Mặt đất','Trên mây','Đảo','Cư dân','Phi cơ','Tự do','Công trình','Thác nước','Rồng ngọc','Phượng hoàng','Thác mây'].map((l,k)=>'<button data-view="'+['ground','overview','island','npc','vehicle','free','building','falls','dragon','phoenix','cascade'][k]+'">'+l+'</button>').join('')+(VIEW?'':'<button id=skyContract>NPC đã chọn → làm việc 3 ngày</button>')+'<br><select id="skyPick" hidden></select><output id="skyRead"></output></div>'
+ ui.innerHTML='<summary>☁ Hai thành phố · 14.1</summary><div>'+['Mặt đất','Trên mây','Đảo','Cư dân','Phi cơ','Tự do','Công trình','Thác nước','Rồng ngọc','Phượng hoàng','Thác mây'].map((l,k)=>'<button data-view="'+['ground','overview','island','npc','vehicle','free','building','falls','dragon','phoenix','cascade'][k]+'">'+l+'</button>').join('')+(VIEW?'':'<button id=skyContract>NPC đã chọn → làm việc 3 ngày</button>')+'<br><select id="skyPick" hidden></select><output id="skyRead"></output></div>'
  stage.append(ui);ui.onclick=e=>{if(e.target.dataset.view)switchTo(e.target.dataset.view)}
  if(!VIEW)$('skyContract').onclick=()=>{
   const ok=migrateWorker(me())
@@ -10303,7 +10711,7 @@ $('city').lastElementChild?.classList.add('danger');const renderBadge9=document.
 const hideDock9=document.createElement('button');hideDock9.id='hideDock9';hideDock9.textContent='⌄';hideDock9.title='Thu gọn bảng điều hành';hideDock9.setAttribute('aria-label','Thu gọn bảng điều hành');hideDock9.onclick=()=>{main.classList.toggle('compact9');hideDock9.textContent=main.classList.contains('compact9')?'⌃':'⌄';gfxWake()};dh.append(hideDock9);
 $('fullBtn').addEventListener('click',gfxWake);for(const b of tools.children)b.addEventListener('click',()=>{gfxState.interactionUntil=performance.now()+1000;gfxWake()});
 $('aiCancel9').onclick=()=>{cancelAI9=true};
-weatherBind11();gfxBind();Sky.mount();Life123.migrate();for(const p of S.sky12.people)Habitat124.home(S.sky12,p);Academy126.start();UnifiedNPCAI.mount();View127.mount();Manual136.mount();gfxWake();
+weatherBind11();gfxBind();Sky.mount();Life123.migrate();for(const p of S.sky12.people)Habitat124.home(S.sky12,p);Academy126.start();UnifiedNPCAI.mount();View127.mount();Manual136.mount();Eye139.mount();gfxWake();
 
 
 </script>
