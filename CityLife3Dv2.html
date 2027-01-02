@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CityLife 3D 14.6 — Huấn luyện và khí hậu</title>
+<title>CityLife 3D 14.7 — Huấn luyện và khí hậu</title>
 
 <style>
 :root{--bg:#111f29;--card:#192b37;--ink:#e6edf0;--line:#344954;--accent:#70d2b3;--gold:#f6c66f;--go:#70d2b3;--muted:#9eb0b9;color-scheme:dark}
@@ -281,7 +281,7 @@ main.training11 #speed{pointer-events:none;opacity:.4}
 </style></head>
 <body>
 <main>
-<header id="topbar"><div class="brand"><div class="brand-mark">▥</div><div><strong>CityLife 3D · 14.6</strong><small>THÀNH PHỐ SỐNG</small></div></div>
+<header id="topbar"><div class="brand"><div class="brand-mark">▥</div><div><strong>CityLife 3D · 14.7</strong><small>THÀNH PHỐ SỐNG</small></div></div>
 <div class="top-metrics"><div class="top-metric"><small>THỜI GIAN</small><b id="hudClock">—</b></div><div class="top-metric"><small>NGÂN QUỸ</small><b id="hudFund">—</b></div><div class="top-metric"><small>CƯ DÂN</small><b id="hudPop">—</b></div><div class="top-metric wx"><small>THỜI TIẾT</small><b id="hudWx">—</b></div></div></header>
 <div id="stage"><div id="trainingOverlay11" hidden role="region" aria-label="Tiến độ huấn luyện NPC"><div class="train-card11"><div id="trainState11" class="train-state11">Đang huấn luyện · đồ họa đã dừng</div><h2>Huấn luyện NPC</h2><div class="train-head11"><strong id="trainPct11">0%</strong><span id="trainDays11">0 / 30 ngày</span></div><progress id="trainProgress11" max="43200" value="0" aria-label="Tiến độ huấn luyện"></progress><div class="train-detail11"><div><small>Thời gian mô phỏng</small><b id="trainClock11">—</b></div><div><small>Điều kiện khí hậu</small><b id="trainWx11">—</b></div><div><small>Tốc độ tính toán</small><b id="trainSpeed11">—</b></div></div><p>Đồ họa 3D/2D tạm dừng. NPC, giao thông, kinh tế và khí hậu vẫn được mô phỏng theo từng phút game.</p><button id="trainStop11" type="button">Dừng và giữ kết quả</button><small class="wx-sub11">Tự bật lại đồ họa khi hoàn tất hoặc dừng. Huấn luyện tạm ngưng khi ứng dụng ở nền.</small></div></div>
   <div id="stat"></div>
@@ -4229,7 +4229,7 @@ const Crowd146=(()=>{
     const dx=d.x-n.x,dy=d.y-n.y,dd=dx*dx+dy*dy
     if(dd>1600||dd>=dist)continue
     const [x,z]=worldLocal(d.k,n.x,n.y)
-    if(Math.abs(x)>29||z>48||z<(goal===d.k?7:18))continue
+    if(Math.abs(x)>29||z>48||z<(goal===d.k&&phase==="exit"?0:goal===d.k?7:18))continue
     near=d;dist=dd
    }
    if(!near)continue
@@ -4252,7 +4252,7 @@ const Crowd146=(()=>{
    if(!moving.length){history.delete(k);h=null}
    else if(!h){h={start:now,last:null,count:0};history.set(k,h)}
    const delay=h?now-(h.last??h.start):0
-   const blocked=moving.some(r=>r.failed)||delay>=12&&moving.some(r=>r.time>=12)
+   const blocked=delay>=12&&moving.some(r=>r.time>=12)
    if(rows.length<3&&!blocked)continue
    const name=place(k)[2].replace(/^\S+\s+/,'')
    const label=blocked?'Nghi kẹt cửa':moving.length>1?'Xếp hàng':moving.length?'Đang qua cửa':'Tập trung'
@@ -4307,8 +4307,10 @@ const Crowd146=(()=>{
   const {rows,h,delay}=group
   const count=dir=>rows.filter(r=>r.dir===dir).length
   body.querySelector('p').textContent='Vào '+count('enter')+' · Ra '+count('exit')+' · Gần cửa '+count('')+'\n'+
-   (!h?'Chưa thấy yêu cầu qua cửa.':rows.some(r=>r.failed)?'Có người chưa tìm được lối đi.':
+   (!h?'Chưa thấy yêu cầu qua cửa.':delay===0&&!h.count?'Bắt đầu theo dõi lối ra vào.':
     (h.count?'Lượt gần nhất cách đây ':'Chưa ai qua trong ')+delay+' phút mô phỏng.')
+  const failed=rows.filter(r=>r.failed)
+  if(failed.length)body.querySelector('p').textContent+='\nLỗi tìm đường cá nhân ('+failed.length+') · '+failed[0].n.name+(failed.length>1?' và '+(failed.length-1)+' người khác':'')
   const list=body.querySelector('.rows146')
   const ids=rows.map(r=>r.n.id).join(',')
   if(ids!==list.dataset.ids){
@@ -4319,7 +4321,7 @@ const Crowd146=(()=>{
   }
   rows.forEach((r,i)=>{
    const b=list.children[i]
-   b.firstChild.textContent=r.n.name+' · '+(r.failed?'Không có lối':r.action)
+   b.firstChild.textContent=r.n.name+' · '+r.action+(r.failed?' · Lỗi tìm đường':'')
    b.lastChild.textContent='Ở đây '+r.time+' phút · Ít di chuyển '+r.still+' phút'
   })
  }
@@ -5035,7 +5037,14 @@ const GroundNavigation=(()=>{
    if(line.length>1&&priority(line[0])!==0&&door(line[0]).s*(door(line[0]).z-18)<-4){
     const open=line.findIndex(a=>{
      const d=door(a)
-     if(d.s!==-1||d.z<22||d.z>38||Math.abs(d.x)>14)return false
+     if(Math.abs(d.x)>14)return false
+     if(d.s===1){
+      // Give a blocked exit holder eight minutes before calling another walker.
+      if(!line[0].navR.hold||S.t-line[0].navR.called146<8||d.z<0||d.z>13)return false
+      const next=a.path[0]
+      return validateMovement(a,next,next,0,obstacles(a,dist(a,next)))
+     }
+     if(d.z<22||d.z>38)return false
      const q=doorOf(d.k)
      return validateMovement(a,q,q,0,obstacles(a,dist(a,q)))
     })
@@ -11176,7 +11185,7 @@ function mount(){
  `
  document.head.append(style)
  ui=document.createElement('details');ui.id='sky12'
- ui.innerHTML='<summary>☁ Hai thành phố · 14.6</summary><div>'+['Mặt đất','Trên mây','Đảo','Cư dân','Phi cơ','Tự do','Công trình','Thác nước','Rồng ngọc','Phượng hoàng','Thác mây'].map((l,k)=>'<button data-view="'+['ground','overview','island','npc','vehicle','free','building','falls','dragon','phoenix','cascade'][k]+'">'+l+'</button>').join('')+(VIEW?'':'<button id=skyContract>NPC đã chọn → làm việc 3 ngày</button>')+'<br><select id="skyPick" hidden></select><output id="skyRead"></output></div>'
+ ui.innerHTML='<summary>☁ Hai thành phố · 14.7</summary><div>'+['Mặt đất','Trên mây','Đảo','Cư dân','Phi cơ','Tự do','Công trình','Thác nước','Rồng ngọc','Phượng hoàng','Thác mây'].map((l,k)=>'<button data-view="'+['ground','overview','island','npc','vehicle','free','building','falls','dragon','phoenix','cascade'][k]+'">'+l+'</button>').join('')+(VIEW?'':'<button id=skyContract>NPC đã chọn → làm việc 3 ngày</button>')+'<br><select id="skyPick" hidden></select><output id="skyRead"></output></div>'
  stage.append(ui);ui.onclick=e=>{if(e.target.dataset.view)switchTo(e.target.dataset.view)}
  if(!VIEW)$('skyContract').onclick=()=>{
   const ok=migrateWorker(me())
