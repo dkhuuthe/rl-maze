@@ -174,7 +174,7 @@ function arrive(n){
 }
 function shelterCare(){
   const cost=3*shelters(),own=Math.min(cost,S.shelterFund||0);S.shelterFund=(S.shelterFund||0)-own;S.fund-=Math.min(cost-own,Math.max(0,S.fund));
-  for(const n of living())if(!n.pet&&!n.away&&!n.sick&&n.money>=20&&Math.random()<(n.social<50?.1:.04)){n.wantPet=true;go(n,'j'+n.id%shelters(),true);n.lock=S.t+300}
+  for(const n of living())if(!n.pet&&!n.away&&!n.sick&&n.money>=60&&Math.random()<(n.social<50?.1:.04)){n.wantPet=true;go(n,'j'+n.id%shelters(),true);n.lock=S.t+300}
 }
 const genOf=n=>n.gen??(n.parents?.length?2:1);
 function career(n){
@@ -231,7 +231,9 @@ function demography(){
       if(S.fund>=20&&n.money<90){n.money+=20;S.fund-=20;book('welfare',20)}
       continue;
     }
-    n.skill=Math.min(100,n.skill+1);
+    n.skill=Math.min(100,n.skill+1.6);
+    // tu xoay xo: tiet kiem tu som, biet xin nghe luong cao khi tui tien can
+    if((n.brain||(S.ai??true))&&!n.away&&n.money<25&&n.job!=='Nghỉ hưu'&&Math.random()<.25){const j=openJobs().filter(j=>!isProd(JOBS[j][0])&&JOBS[j][1]>JOBS[n.job][1]);if(j.length)apply(n,pick(j))}
     if(n.brain&&n.job==='Công nhân'&&!n.away&&Math.random()<.08)career(n);
     if(n.spouse===null&&n.love!==null){const o=S.npcs[n.love];if(!o.dead&&o.spouse===null&&bond(n.id,o.id)>=55&&Math.random()<.2){n.spouse=o.id;o.spouse=n.id;moveTo(o,n.home);say(`💍 ${n.name} và ${o.name} thành gia đình.`)}}
     const o=n.spouse!==null&&S.npcs[n.spouse];
@@ -247,13 +249,13 @@ function payWage(n){
   const pay=JOBS[n.job][1]/480*(1+kn(n,'tech')/250);let got=pay;
   const t=JOBS[n.job][0];
   if(!n.biz&&isProd(t)){
-    got=Math.min(pay,Math.max(0,S.fund));S.fund-=got;book('prodwage',got);
+    const cash=Math.min(pay,Math.max(0,S.fund));got=Math.max(cash,pay*.75);S.fund-=cash;book('prodwage',got);
     const st=stock();if(t==='farm')st.food+=.05*(has('tech')?1.3:1)*[1,1.1,1.3,.4][S.w||0];else st.goods+=.032;
     const tx=got*S.tax/100;n.money+=got-tx;S.fund+=tx;book('tax',tx);return;
   }
   if(!n.biz&&isPublic(JOBS[n.job][0])&&n.at[0]!=='q'){
     const f=fac(n.at),own=Math.min(pay,f.money),sub=Math.min(pay-own,Math.max(0,S.fund));
-    f.money-=own;S.fund-=sub;got=own+sub;f.wage=(f.wage||0)+got;f.sub=(f.sub||0)+sub;book('wage',own);book('subsidy',sub);
+    f.money-=own;S.fund-=sub;got=Math.max(own+sub,pay*.75);f.wage=(f.wage||0)+got;f.sub=(f.sub||0)+sub;book('wage',own);book('subsidy',sub);
   }
   const tax=got*S.tax/100;n.money+=got-tax;S.fund+=tax;book('tax',tax);
   if(!isPublic(JOBS[n.job][0])){const corp=pay*(has('eco')?.375:.3);S.fund+=corp;book('corp',corp)}
@@ -264,7 +266,7 @@ function trade(){
   const st=stock();S.price=Math.max(.7,Math.min(1.4,(S.price||1)+(Math.random()-.5)*.2));
   for(const n of S.npcs){
     if(n.away)continue;
-    if(st.food>=1&&n.money>10){st.food--;n.money-=2;S.fund+=2;n.energy=clamp(n.energy+8);book('sale',2)}
+    if(st.food>=1&&n.money>10){const price=n.money<40?1:2;st.food--;n.money-=price;S.fund+=price;n.energy=clamp(n.energy+8);book('sale',2)}
     if(st.goods>=1&&n.money>60&&Math.random()<.15){st.goods--;n.money-=6;S.fund+=6;n.fun=clamp(n.fun+10);feel(n,0,8);book('sale',6)}
   }
   if(st.food<S.npcs.length&&st.goods>=5){st.goods-=5;st.food+=15;say('🔁 Đổi 5 hàng hóa lấy 15 lương thực với bên ngoài.')}
@@ -351,7 +353,7 @@ function city(){
   develop();
   for(const x of[...living(),...(S.kids||[])])if(x.brain?.hist){x.brain.hist.push(Math.round(x.brain.acc*100));if(x.brain.hist.length>60)x.brain.hist.shift()}
   weatherHealth();
-  demography();petCare();housing();
+  demography();mutualAid();petCare();housing();
   (S.kpi??=[]).push(measure());if(S.kpi.length>90)S.kpi.shift();
   if(S.ai??true)for(const n of S.npcs){n.broke=n.money<20?(n.broke||0)+1:0;
     if(n.broke>=3&&!n.biz&&!n.away){const best=openJobs().filter(j=>!isProd(JOBS[j][0])).sort((a,b)=>JOBS[b][1]-JOBS[a][1])[rnd(3)];if(best&&JOBS[best][1]>JOBS[n.job][1]){apply(n,best)}n.broke=0}}
@@ -506,7 +508,7 @@ function evict(i){S.npcs.forEach(n=>{if(n.home==='z'+i)moveTo(n,'h'+rnd(4))});S.
 function afford(n,price){
   const need=price+10-n.money;
   if(need<=0)return true;
-  if(n.debt>0||n.ban>S.t||n.money<price*.3)return false;
+  if(n.debt>0||n.ban>S.t||n.money<price*.6)return false;
   n.money+=need;n.debt+=need;say(`🏦 ${n.name} vay ngân hàng $${need|0}.`);return true;
 }
 function buy(n){
@@ -562,7 +564,7 @@ function finance(n){
   if(n.debt>400||n.poor>=5){bankrupt(n);return}
   if(n.debt>150||n.money<10&&n.debt>0)sell(n);
   rent(n);
-  if(!n.biz&&n.money>=100&&Math.random()<.04)openBiz(n);
+  if(!n.biz&&n.money>=170&&Math.random()<.04)openBiz(n);
 }
 function fallIll(n){if(!n.sick&&!n.away&&Math.random()>kn(n,'health')/250+(has('health')?.4:0)){n.sick=4;feel(n,3,25);say(`🤒 ${n.name} bị bệnh.`)}}
 function health(n,m){
@@ -583,6 +585,7 @@ function leave(n,type){
 function comeback(n){
   if(n.dead)return;
   const a=n.away;n.away=null;n.lock=0;n.energy=80;feel(n,0,25+Math.max(0,n.att?.[n.home]||0)/3);feel(n,4,-30);
+  if(a.type==='sky'&&a.beast){(n.met??=[]).includes(a.beast)||n.met.push(a.beast);feel(n,0,30);say(`${BEASTS[a.beast][0].split(' ')[0]} ${n.name} về kể được ${BEASTS[a.beast][2]}.`)}
   if(a.type==='trip'||a.type==='sky'){n.fun=n.social=100}else n.money+=a.days*30;
   [n.x,n.y]=spot(n,n.home);n.at=n.plan=n.home;n.path=[];
   say(`🏠 ${n.name} từ ${a.to} trở về${a.type==='move'?', mang theo tiền tiết kiệm':''}.`);
@@ -670,7 +673,7 @@ const ACTS=['Về nhà','Đi làm','Cà phê','Thăm bạn','Đi chơi'];
 const well=n=>[n.energy,n.fun,n.social,Math.min(100,n.money/2)].reduce((t,v)=>t+Math.sqrt(v),0)*2.5;
 const hour=()=>S.t/60%24, night=()=>hour()>=22||hour()<6;
 const workTime=()=>Math.floor(S.t/1440)%7<5&&hour()>=8&&hour()<8+S.hours;
-const eps=n=>Math.max(.05,.4*.995**n.steps);
+const eps=n=>Math.max(.03,.22*.97**n.steps);
 function stateOf(n){
   const v=[n.energy,n.fun,n.social,n.money/2],low=Math.min(...v),need=low<45?v.indexOf(low):4;
   return[need,night()?0:workTime()?1:hour()<18?2:3,S.rain?1:0].join('');
@@ -683,8 +686,9 @@ function target(n,a){
   return S.festival&&hour()>=17?'square':weighted(n,['square',...(S.rain||night()?[]:[...Object.keys(SCENIC),'j0']),...S.built.filter(k=>!(S.rain&&k==='park')),...(S.rain?[]:branches('park').filter(k=>k!=='park'))]);
 }
 function learn(n){
-  const st=stateOf(n),row=n.q[st]||(n.q[st]=[night()?2:0,workTime()?2:0,0,0,0]);
-  if(n.s!==null){const old=n.q[n.s][n.a];n.q[n.s][n.a]=old+.15*((well(n)-65)/10+valence(n)+.9*Math.max(...row)-old);n.steps++}
+  const st=stateOf(n),row=n.q[st]||(n.q[st]=(S.wisdom??={})[st]?.slice()||[night()?2:0,workTime()?2:0,0,0,0]);
+  if(n.s!==null){const old=n.q[n.s][n.a];n.q[n.s][n.a]=old+.3*((well(n)-65)/10+valence(n)+.9*Math.max(...row)-old);n.steps++;
+    const W=(S.wisdom??={})[n.s]??=n.q[n.s].slice();W[n.a]+=.1*(n.q[n.s][n.a]-W[n.a])}
   const best=Math.max(...row);
   const hint=(S.ai??true)?[(100-n.energy)/40+(night()?3:0),workTime()?(n.money<60?2.5:1.5):-2,(100-n.social)/90-(n.money<10?2:0),(100-n.social)/60,(100-n.fun)/45]:[0,0,0,0,0];
   const total=row.map((v,i)=>v+hint[i]),top=Math.max(...total);
@@ -728,6 +732,9 @@ function adopt(n){
   if(n.pet||n.dead||n.away||n.money<10)return false;
   n.money-=10;S.shelterFund=(S.shelterFund||0)+10;n.pet={type:pick(Object.keys(PETS)),name:pick(['Mực','Vàng','Bông','Miu','Đốm','Nâu','Bơ','Sữa','Mít','Xoài'])};
   feel(n,0,25);feel(n,4,-25);say(`🐾 ${n.name} nhận nuôi ${PETS[n.pet.type].slice(3).toLowerCase()} ${n.pet.name}.`);return true;
+}
+function mutualAid(){
+  for(const n of living()){if(n.away||n.money>=12)continue;const f=friends(n).find(m=>m.money>=80&&!m.away);if(f){f.money-=12;n.money+=12;change(n,f,3)}}
 }
 function petCare(){
   for(const n of living()){
@@ -822,7 +829,7 @@ function busTick(){
 }
 const man=(ax,ay,bx,by)=>Math.abs(ax-bx)+Math.abs(ay-by);
 function planBus(n,tx,ty){
-  const direct=man(n.x,n.y,tx,ty);if(direct<420||n.money<FARE+3)return null;
+  const direct=man(n.x,n.y,tx,ty);if(direct<420||n.money<FARE+20)return null;
   let best=null,cost=direct*.6;
   busLines().forEach((l,j)=>{
     const near=(x,y)=>l.stops.reduce((a,p,i)=>man(x,y,...p)<man(x,y,...l.stops[a])?i:a,0),from=near(n.x,n.y),to=near(tx,ty);
@@ -881,7 +888,7 @@ function observe(b,x,y,self,parents,rate){
     const mine=parents.includes(d),a=actOf(d),in_=features(d,seenBy(d.x,d.y,d)),guess=forward(b,in_).p;
     b.acc=b.acc*.97+.03*(guess.indexOf(Math.max(...guess))===a);
     trainNet(b,in_,a,rate*(mine?2:1)*(.4+well(d)/100));b.obs++;if(mine)b.par++;
-    const k=b.sk,up=(t,v)=>k[t]=Math.min(100,k[t]+v*(mine?2:1)*.2*(1-k[t]/125));
+    const k=b.sk,up=(t,v)=>k[t]=Math.min(100,k[t]+v*(mine?2:1)*.4*(1-k[t]/125));
     if(d.path.length)up('move',.3);
     if(a===1&&!d.path.length){up('work',.35);b.job[d.job]=(b.job[d.job]||0)+1}
     if(a!==1)up('live',.12);
@@ -913,7 +920,7 @@ function develop(){
     const needs={eco:[n.money<60?1.1:.25,'túi tiền eo hẹp'],tech:[(n.job==='Công nhân'?.9:.35)+((n.skill||0)<50?.3:0),'tay nghề chưa đủ cạnh tranh'],
       health:[(100-(n.hp??90))/45+(age(n)>45?.4:.1),'lo cho sức khỏe'],env:[bad?.75:.15,'thời tiết khắc nghiệt'],soc:[n.social<45?1.1:.2,'thấy cô đơn']};
     const d=Object.keys(FIELDS).map(d=>[d,needs[d][0]+(n.value[d]||0)*.5+Math.random()*.6-kn(n,d)/200]).sort((a,b)=>b[1]-a[1])[0][0];
-    const lib=S.built.includes('library')?fac('library').lv:0,gain=(.8+lib*.2)*(1-kn(n,d)/105);
+    const lib=S.built.includes('library')?fac('library').lv:0,gain=(1.4+lib*.35)*(1-kn(n,d)/105);
     n.know[d]=Math.min(100,kn(n,d)+gain);n.study={d,why:needs[d][1],before:fitness(n)};
     if(!S.inv[d]&&n.know[d]>=65&&Math.random()<.04){S.inv[d]={by:n.name,gen:genOf(n),day:today()};feel(n,0,40);say(`💡 ${n.name} (đời ${genOf(n)}) sáng tạo ra ${FIELDS[d][1]}: ${FIELDS[d][2]}.`)}
   }
@@ -933,13 +940,16 @@ function research(){
   if(r.pts>=need){r.pts-=need;r.stage++;say(`🔬 Hoàn thành nghiên cứu “${name.slice(name.indexOf(' ')+1)}”: ${find}.`);living().forEach(n=>feel(n,0,15));
     if(r.stage===RESEARCH.length)say('🌤️ Hoàn tất nghiên cứu: Sky City được xây nhanh gấp đôi.')}
 }
-const SKY_NAMES=['Đảo Tháp Trung Tâm','Đảo Biệt Thự','Đảo Nhà Vườn','Đảo Liền Kề','Đảo Chung Cư','Đảo Nhà Gạch','Đảo Công Viên','Đảo Học Đường','Đảo Chợ Mây'];
+const SKY_NAMES=['Đảo Tháp Trung Tâm','Đảo Biệt Thự','Đảo Nhà Vườn','Đảo Liền Kề','Đảo Chung Cư','Đảo Nhà Gạch','Đảo Công Viên','Đảo Học Đường','Đảo Chợ Mây','Đảo Linh Thú'];
+const BEASTS={dragon:['🐉 Rồng mây',2,'cưỡi rồng lượn quanh tháp'],phoenix:['🔥 Phượng hoàng',3,'xem phượng hoàng tung cánh lửa'],pegasus:['🦄 Thiên mã',4,'cưỡi thiên mã qua các đảo'],whale:['🐋 Cá voi mây',5,'ngắm cá voi bơi giữa tầng mây']};
+const beasts=()=>Object.keys(BEASTS).filter(b=>islands()>=BEASTS[b][1]);
 const skyData=()=>S.sky??={prog:0,spent:0,tours:0};
 const islands=()=>Math.min(SKY_NAMES.length,2+Math.floor(skyData().prog/60));
 function skyTrip(n,paid){
   if(n.away||n.dead||n.sick)return false;
   if(paid){if(n.money<10)return false;n.money-=10;S.fund+=10;book('sky',10)}
-  n.away={type:'sky',to:'Sky City',days:1,until:S.t+1440};n.path=[];n.trip=null;n.say='';n.s=null;skyData().tours++;n.sky=(n.sky||0)+1;
+  const b=beasts(),fresh_=b.filter(x=>!(n.met||[]).includes(x));
+  n.away={type:'sky',to:'Sky City',days:1,until:S.t+1440,beast:pick(fresh_.length?fresh_:b)};n.path=[];n.trip=null;n.say='';n.s=null;skyData().tours++;n.sky=(n.sky||0)+1;
   say(`🛸 ${n.name} bay lên tham quan Sky City${paid?'':' (vé mời của thành phố)'}.`);return true;
 }
 function skyDaily(){
@@ -1018,6 +1028,7 @@ function buildSky(){
   const inst=new T.InstancedMesh(boxGeo(1,1,1),mat(0xaab4cc),520),m4=new T.Matrix4();
   for(let i=0;i<520;i++){const x=((i*137)%2400)-1200+(i%5)*9,z=((i*251)%2000)-1100,h=14+(i*31)%80;m4.makeScale(18+(i%4)*5,h,18+(i%3)*6).setPosition(x,-820+h/2,z);inst.setMatrixAt(i,m4)}
   skyScene.add(inst);const land=new T.Mesh(boxGeo(3200,4,2800),mat(0x8ea898));land.position.y=-824;skyScene.add(land);
+  if(islands()>=2){const q=isles[isles.length-1];if(q&&islands()>=10){mesh(new T.TorusGeometry(46,4,6,24),0xd6a2e8,q.x,q.y+46,q.z,skyScene)}}
   const river=new T.Mesh(boxGeo(130,4,2800),glowMat(0x9fd0ee));river.position.set(-260,-821,0);river.rotation.y=.35;skyScene.add(river);
   // duong anh sang noi cac dao va xe bay
   const line=new T.LineBasicMaterial({color:0xbfefff,transparent:true,opacity:.9});
@@ -1025,19 +1036,78 @@ function buildSky(){
     curve=new T.QuadraticBezierCurve3(new T.Vector3(a.x,a.y+14,a.z),mid,new T.Vector3(b.x,b.y+14,b.z));
     for(const o of[0,6])skyScene.add(new T.Line(new T.BufferGeometry().setFromPoints(curve.getPoints(36).map(p=>p.setY(p.y+o))),line));
     for(let j=0;j<2;j++){const v=flyer();skyCars.push({v,curve,u:(i*.23+j*.5)%1,dir:j?-1:1})}}
-  skyKey=islands();
+  buildBeasts();skyKey=islands();
+}
+let beastList=[];
+const dummy=()=>new T.Object3D();
+function wing(color,span,glow){const sh=new T.Shape();sh.moveTo(0,0);sh.lineTo(span*.35,span*.55);sh.lineTo(-span*.05,span);sh.lineTo(-span*.22,span*.62);sh.lineTo(-span*.5,span*.55);sh.lineTo(-span*.3,span*.22);sh.closePath();
+  const geo=shared('wing'+span,()=>{const g=new T.ShapeGeometry(sh);g.rotateX(Math.PI/2);return g}),m=glow?new T.MeshBasicMaterial({color,side:T.DoubleSide,transparent:true,opacity:.85}):new T.MeshLambertMaterial({color,side:T.DoubleSide});
+  const pair=[1,-1].map(d=>{const p=new T.Group(),w=new T.Mesh(geo,m);w.scale.z=d;p.add(w);p.d=d;return p});return pair}
+function makeDragon(color,belly,R,h,speed,phase){
+  const N=30,body=new T.InstancedMesh(shared('seg',()=>new T.SphereGeometry(10,9,7)),mat(color),N),fins=new T.InstancedMesh(shared('fin',()=>new T.ConeGeometry(3,11,4)),mat(belly),N);
+  body.frustumCulled=fins.frustumCulled=false;skyScene.add(body,fins);
+  const head=new T.Group();skyScene.add(head);
+  box(24,14,16,color,6,0,0,head);box(16,8,12,color,24,-2,0,head);box(18,3,11,belly,20,-8,0,head);
+  for(const z of[-6,6]){lit(head,4,4,3,0xfff35c,14,5,z*1.35);const horn=mesh(shared('horn',()=>new T.ConeGeometry(3,20,5)),0xf4e6c1,-6,14,z,head);horn.rotation.z=.8;
+    const wh=box(34,1,1,0xf4e6c1,36,-2,z*1.4,head);wh.rotation.y=z>0?-.35:.35;box(3,6,3,0xffffff,28,-6,z*.6,head)}
+  for(let k=0;k<5;k++)mesh(shared('mane',()=>new T.ConeGeometry(4,16,4)),belly,-8,4-k*2,-10+k*5,head).rotation.z=1.5;
+  const wings=wing(belly,80);wings.forEach(w=>skyScene.add(w));
+  const at=u=>new T.Vector3(Math.cos(u)*R,h+Math.sin(u*3)*45,-80+Math.sin(u)*R*.75),o=dummy(),saddle=new T.Vector3();
+  return{kind:'dragon',saddle,update(t){
+    const u=phase+t*speed;
+    for(let i=0;i<N;i++){const v=u-i*.028,p=at(v),q=at(v+.01),s=1.25*(1-i/(N*1.15))+.18;o.position.copy(p);o.position.y+=Math.sin(t/260-i*.5)*5;o.lookAt(q);o.scale.set(s,s,s*1.5);o.updateMatrix();body.setMatrixAt(i,o.matrix);
+      o.position.y+=11*s;o.scale.setScalar(s);o.rotation.set(0,0,0);o.updateMatrix();fins.setMatrixAt(i,o.matrix);
+      if(i===7){saddle.copy(p);saddle.y+=13*s;wings.forEach(w=>{w.position.copy(p);w.rotation.y=Math.atan2(-(q.z-p.z),q.x-p.x);w.children[0].rotation.x=-w.d*(.25+Math.sin(t/300)*.5)})}}
+    body.instanceMatrix.needsUpdate=fins.instanceMatrix.needsUpdate=true;
+    const p=at(u+.035),q=at(u+.045);head.position.copy(p);head.rotation.y=Math.atan2(-(q.z-p.z),q.x-p.x);head.scale.setScalar(1.25)}};
+}
+function makeFlyer(kind,R,h,speed,phase,cx=0,cz=-80){
+  const g=new T.Group();skyScene.add(g);const ball=(r,c,x,y,z,sx=1,sy=1,sz=1)=>{const m=mesh(shared('ico',()=>new T.IcosahedronGeometry(10,0)),c,x,y,z,g);m.scale.set(r*sx/10,r*sy/10,r*sz/10);return m};
+  let wings=[],tail=[];
+  if(kind==='phoenix'){
+    ball(11,0xff7a1a,0,0,0,1.8,1,.9);ball(6,0xffa62b,20,9,0);lit(g,8,3,3,0xffe066,28,8,0);for(let k=0;k<3;k++)lit(g,2,12-k*2,2,0xffd23f,18-k*4,17,0);
+    wings=wing(0xff5722,62,true);
+    for(let k=0;k<5;k++){const m=new T.Mesh(shared('plume',()=>{const c=new T.ConeGeometry(4,60,5);c.rotateZ(Math.PI/2);return c}),glowMat([0xff3d00,0xff9100,0xffd600][k%3],.85));m.position.set(-42,-2+(k%2)*4,(k-2)*7);m.rotation.y=(k-2)*.12;g.add(m);tail.push(m)}
+  }else if(kind==='pegasus'){
+    ball(12,0xffffff,0,0,0,1.6,.9,.85);const neck=box(7,20,7,0xffffff,17,10,0,g);neck.rotation.z=-.6;ball(6,0xffffff,25,20,0,1.5,.9,.8);
+    mesh(shared('uni',()=>new T.ConeGeometry(2,14,5)),0xffd166,29,30,0,g);for(const x of[-11,11])for(const z of[-6,6]){const l=box(3.5,18,3.5,0xf1f1f6,x,-14,z,g);l.rotation.z=x>0?.5:-.5}
+    for(let k=0;k<4;k++){box(5,14-k*2,3,[0xf7a8d8,0xb8a4ff,0x8fd8ff,0xffe08a][k],13-k*5,18-k*3,0,g);box(18,3,3,[0xf7a8d8,0xb8a4ff,0x8fd8ff,0xffe08a][k],-26,2-k*3,(k-1.5)*3,g)}
+    wings=wing(0xe8f2ff,55);
+  }else{
+    ball(30,0x6f8fd0,0,0,0,2.4,1,1.15);ball(26,0xdbe8ff,12,-9,0,2.3,.75,1);for(const z of[-27,27]){lit(g,4,4,3,0x1b2440,50,2,z);const f=box(30,4,26,0x5c7cc0,10,-14,z*1.5,g);f.rotation.x=z>0?.4:-.4}
+    const stem=box(36,12,12,0x6f8fd0,-78,4,0,g);stem.rotation.z=-.2;for(const z of[-18,18])tail.push(box(22,4,34,0x5c7cc0,-104,10,z,g));
+    for(let k=0;k<12;k++)lit(g,3,3,3,0xbdf3ff,-40+k*7,24+Math.sin(k)*3,(k%3-1)*14);
+  }
+  wings.forEach(w=>{w.position.y=kind==='phoenix'?3:6;g.add(w)});
+  const saddle=new T.Vector3(),fast_=kind==='whale'?900:170;
+  return{kind,saddle,update(t){
+    const u=phase+t*speed,x=cx+Math.cos(u)*R,z=cz+Math.sin(u)*R*.7,y=h+Math.sin(u*2.3)*30+Math.sin(t/fast_)*5;
+    g.position.set(x,y,z);g.rotation.y=Math.atan2(-Math.cos(u)*.7*Math.sign(speed),-Math.sin(u)*Math.sign(speed));
+    wings.forEach(w=>w.children[0].rotation.x=-w.d*Math.sin(t/fast_)*.7);tail.forEach((m,k)=>m.rotation.z=Math.sin(t/(fast_*1.5)+k)*.18);
+    saddle.set(x,y+(kind==='whale'?31:12),z)}};
+}
+function buildBeasts(){
+  const open=beasts();beastList=[];
+  if(open.includes('dragon')){beastList.push(makeDragon(0x2fae7f,0xffd166,360,190,.00013,0),makeDragon(0xc0392b,0xffe08a,520,40,-.0001,2.5))}
+  if(open.includes('phoenix'))for(let i=0;i<3;i++)beastList.push(makeFlyer('phoenix',260+i*110,250-i*40,.00022-i*.00003,i*2.1));
+  if(open.includes('pegasus'))for(let i=0;i<3;i++)beastList.push(makeFlyer('pegasus',200+i*35,110+i*18,.00016,i*2.1,isles[1]?.x||300,isles[1]?.z||-80));
+  if(open.includes('whale'))beastList.push(makeFlyer('whale',720,-190,.000045,1.4));
 }
 function drawSky(){
   const cv=$('map'),w=cv.clientWidth,h=cv.clientHeight;
   if(w&&h&&(cv._w!==w||cv._h!==h)){cv._w=w;cv._h=h;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
   if(!skyScene||skyKey!==islands())buildSky();
   const t=performance.now();skyFalls.opacity=.5+Math.sin(t/160)*.12;if(isles[0]?.g.orb)isles[0].g.orb.rotation.y=t/1500;
+  for(const b of beastList)b.update(t);
   for(const c of skyCars){const u=c.dir>0?(c.u+t/16000)%1:1-(c.u+t/16000)%1,p=c.curve.getPoint(u),q=c.curve.getTangent(u).multiplyScalar(c.dir);c.v.position.set(p.x,p.y+16,p.z);c.v.rotation.y=Math.atan2(-q.z,q.x)}
   const visit=living().filter(n=>n.away?.type==='sky'),seen=new Set();
   visit.forEach((n,k)=>{
     let f=skyFigs.get(n.id);if(!f){f=person(n);f.bub.visible=f.ring.visible=f.bike.visible=f.pack.visible=f.umbrella.visible=f.scarf.visible=f.apron.visible=f.hat.visible=false;f.body.material.color.set(GROUPS[n.grp][2]);skyScene.add(f);skyFigs.set(n.id,f)}
     const is=isles[k%isles.length],a=t/5000*(k%2?1:-1)+k*2.1,rr=is.R*(k%isles.length?.34:.62);
-    seen.add(n.id);f.visible=true;f.tag.material=label('🛸 '+n.name);f.tag.scale.set(96,18,1);f.position.set(is.x+Math.cos(a)*rr,is.y+2,is.z+Math.sin(a)*rr);f.rotation.y=k%2?-a:-a+Math.PI;
+    seen.add(n.id);f.visible=true;f.fig.visible=dist<=800;f.lod.visible=dist>800;
+    const mount=k%2===0&&beastList.filter(b=>b.kind===n.away.beast)[(k>>1)%2===0?0:1];
+    if(mount){f.position.copy(mount.saddle);f.tag.material=label(BEASTS[n.away.beast][0].split(' ')[0]+' '+n.name);f.tag.scale.set(96,18,1);f.legs.forEach(l=>l.rotation.x=-1.4);f.fig.position.y=-6;return}
+    f.fig.position.y=0;f.tag.material=label('🛸 '+n.name);f.tag.scale.set(96,18,1);f.position.set(is.x+Math.cos(a)*rr,is.y+2,is.z+Math.sin(a)*rr);f.rotation.y=k%2?-a:-a+Math.PI;
     f.legs.forEach((l,j)=>l.rotation.x=Math.sin(t/140+j*Math.PI)*.6);
   });
   skyFigs.forEach((f,id)=>{if(!seen.has(id))f.visible=false});
@@ -1052,16 +1122,16 @@ function toggleSky(){
 }
 function skyPanel(){
   const k=skyData(),n=islands(),visit=living().filter(x=>x.away?.type==='sky');
-  $('skyInfo').innerHTML=`<h2>🏝️ Sky City</h2>Đã dựng <b>${n}/${SKY_NAMES.length}</b> đảo bay: ${SKY_NAMES.slice(0,n).join(', ')}.<div style="height:7px;border-radius:4px;background:#8884"><div style="height:7px;border-radius:4px;background:#d46fa0;width:${Math.min(100,k.prog/((SKY_NAMES.length-2)*60)*100)}%"></div></div>Đang tham quan: ${visit.map(x=>x.name).join(', ')||'chưa có ai'}<br><small>Đã có ${k.tours} lượt tham quan · đầu tư xây dựng $${k.spent|0}. Vé $10, người ít tiền được mời miễn phí.</small>`;
+  $('skyInfo').innerHTML=`<h2>🏝️ Sky City</h2>Đã dựng <b>${n}/${SKY_NAMES.length}</b> đảo bay: ${SKY_NAMES.slice(0,n).join(', ')}.<div style="height:7px;border-radius:4px;background:#8884"><div style="height:7px;border-radius:4px;background:#d46fa0;width:${Math.min(100,k.prog/((SKY_NAMES.length-2)*60)*100)}%"></div></div>Đang tham quan: ${visit.map(x=>x.name).join(', ')||'chưa có ai'}<br>Linh thú: ${Object.entries(BEASTS).map(([id,[nm,need]])=>islands()>=need?`${nm} (${living().filter(x=>x.met?.includes(id)).length} người đã gặp)`:`${nm} 🔒 cần ${need} đảo`).join(' · ')}<br><small>Đã có ${k.tours} lượt tham quan · đầu tư xây dựng $${k.spent|0}. Vé $10, người ít tiền được mời miễn phí.</small>`;
 }
 $('skyView').onclick=toggleSky;
 $('skyGo').onclick=()=>{const n=me();if(!skyTrip(n,n.money>=40))say(`${n.name} đang bệnh hoặc đi vắng, chưa bay được.`);skyPanel();save()};
 function brainTick(){
-  if(S.t%30===0)for(const k of S.kids||[]){
+  if(S.t%20===0)for(const k of S.kids||[]){
     k.brain??=inheritBrain(k);const ps=k.p.map(i=>S.npcs[i]).filter(m=>!m.dead),g=ps.find(m=>!m.away)||ps[0];
-    if(!night()){const at=g&&!g.away?g:null,h=at||place(k.p.length?S.npcs[k.p[0]].home:'h0');observe(k.brain,at?at.x:h[0]+52,at?at.y:h[1]+100,null,ps,.03)}
+    if(!night()){const at=g&&!g.away?g:null,h=at||place(k.p.length?S.npcs[k.p[0]].home:'h0');observe(k.brain,at?at.x:h[0]+52,at?at.y:h[1]+100,null,ps,.08)}
   }
-  if(S.t%120===7&&!night())for(const n of living())if(n.brain&&!n.away)observe(n.brain,n.x,n.y,n,n.parents.map(i=>S.npcs[i]),.008);
+  if(S.t%60===7&&!night())for(const n of living())if(n.brain&&!n.away)observe(n.brain,n.x,n.y,n,n.parents.map(i=>S.npcs[i]),.025);
 }
 function tick(){
   busTick();
@@ -1089,9 +1159,9 @@ function tick(){
     }
     if(n.at===n.home)n.energy=clamp(n.energy+(night()?.25:.15));
     else if(n.at===workplace(n)&&workTime()&&!n.sick){payWage(n);n.social=clamp(n.social+.03)}
-    else if(n.at[0]==='q'){const o=S.npcs[+n.at.slice(1)];if(!o.biz)n.fun=clamp(n.fun-.02);else if(o===n){if(workTime()&&!n.sick){n.money+=.08;n.biz.total+=.08}}else if(n.money>1){n.money-=.05;o.money+=.05;o.biz.total+=.05;n.fun=clamp(n.fun+.15);n.social=clamp(n.social+.08)}}
+    else if(n.at[0]==='q'){const o=S.npcs[+n.at.slice(1)];if(!o.biz)n.fun=clamp(n.fun-.02);else if(o===n){if(workTime()&&!n.sick){n.money+=.08;n.biz.total+=.08}}else if(n.money>1){{const c=n.money>40?.05:.01;n.money-=c;o.money+=c;o.biz.total+=c}n.fun=clamp(n.fun+.15);n.social=clamp(n.social+.08)}}
     else if(['eco','mount','woods','picnic','fair'].includes(kind(n.at))){n.fun=clamp(n.fun+.3);n.social=clamp(n.social+.15);n.energy=clamp(n.energy+.03)}
-    else if(n.at==='cafe'||kind(n.at)==='market'){if(n.money>1){n.money-=.06;n.fun=clamp(n.fun+.15);n.social=clamp(n.social+.1)}}
+    else if(n.at==='cafe'||kind(n.at)==='market'){if(n.money>1){n.money-=n.money>40?.06:.012;n.fun=clamp(n.fun+.15);n.social=clamp(n.social+.1)}}
     else if(n.at[0]==='h'||n.at[0]==='z'||n.at[0]==='t'){n.social=clamp(n.social+.2);n.fun=clamp(n.fun+.1)}
     else if(n.at==='square'||EXTRA[kind(n.at)]){n.fun=clamp(n.fun+.25);if(n.at==='gym')n.energy=clamp(n.energy+.07)}
   }
@@ -1121,6 +1191,7 @@ function topics(a,b,bad){
   add(!a.pet,1,'Mình định ra trại nhận nuôi xem thử.','Cậu có thời gian chăm không?','Sáng tối dắt đi một vòng là được.','Nhớ góp chút tiền cho trại nữa nhé.');
   add(!S.rain,2,'Cuối tuần này cậu định đi đâu?','Chưa biết, ở nhà mãi cũng chán.','Lên núi leo bộ đi, đỉnh có tuyết đấy.','Mệt lắm, hay picnic ở bìa rừng?','Cũng được, mình mang thảm, cậu mang đồ ăn.','Chốt nhé!');
   add(age(a)>=50,4,'Mình sắp đến tuổi nghỉ hưu rồi.','Thời gian nhanh thật. Cậu có kế hoạch gì?','Chắc nuôi thú và đi dạo ven sông.','Nghe thảnh thơi quá.','Chỉ mong sức khỏe còn tốt.');
+  if(a.met?.length){const m=BEASTS[a.met[a.met.length-1]][0].replace(/^\S+ /,'').toLowerCase();add(1,4,`Mình vừa được thấy ${m} ở Sky City đấy!`,b.met?.length?'Mình cũng từng lên đó rồi, mê luôn.':'Thật á? Trông nó thế nào?','To và đẹp lắm, bay sát bên mình luôn.','Cuối tuần mình cũng xin vé đi xem.')}
   const rs=S.res||{stage:0};add(1,2,rs.stage?'Viện nghiên cứu vừa có tin mới về bầu trời đấy.':'Cậu nghĩ trên tầng mây kia có gì không?',rs.stage>=3?'Nghe nói đã giữ được đá lơ lửng rồi.':'Mình nghe kể có thành phố trên những hòn đảo bay.','Nếu có xe bay thì mình muốn đi đầu tiên.',rs.stage>=RESEARCH.length?'Đã bắt được tín hiệu từ Sky City rồi mà!':'Phải chờ nghiên cứu thêm, đừng vội mơ.','Ừ, đóng thuế cho khoa học cũng đáng.');
   const news=S.log.slice(0,8).find(x=>/🤝|💍|👶|🕯️|📉|🏪|🏡|⚔️|🗳️/.test(x)&&!x.includes(a.name)&&!x.includes(b.name));
   if(news){const t=news.slice(news.indexOf(': ')+2);add(1,5,'Cậu nghe tin gì chưa?','Chưa, có chuyện gì thế?',t,/🕯️|📉|💔/.test(t)?'Buồn thật. Mong mọi người vượt qua.':'Ồ, đáng mừng cho họ đấy.','Ở phố này tin gì cũng lan nhanh.')}
