@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CityLife 3D 14.1 — Huấn luyện và khí hậu</title>
+<title>CityLife 3D 14.3 — Huấn luyện và khí hậu</title>
 
 <style>
 :root{--bg:#111f29;--card:#192b37;--ink:#e6edf0;--line:#344954;--accent:#70d2b3;--gold:#f6c66f;--go:#70d2b3;--muted:#9eb0b9;color-scheme:dark}
@@ -256,10 +256,18 @@ main.training11 #speed{pointer-events:none;opacity:.4}
  #pad136.active #ask136{padding:1px;font-size:12px}
 }
 #pad136[hidden]{display:none!important}
+</style><style>
+#switch142{width:100%;margin:5px 0;background:#275865!important}
+#pad136.vehicle142>:is(select,footer,section,small),#drive142[hidden]{display:none!important}
+#pad136 #drive142 section:not([hidden]){grid-template-columns:1fr 1fr}
+#drive142 section button{touch-action:none;user-select:none;min-height:42px}
+#pad136 #take142{background:#73e2cc;color:#103544}
+#yield142{grid-column:1/-1}
+@media(max-width:600px){#pad136.vehicle142{top:auto;bottom:4px;right:4px;max-height:95%;width:min(220px,90%)}}
 </style></head>
 <body>
 <main>
-<header id="topbar"><div class="brand"><div class="brand-mark">▥</div><div><strong>CityLife 3D · 14.1</strong><small>THÀNH PHỐ SỐNG</small></div></div>
+<header id="topbar"><div class="brand"><div class="brand-mark">▥</div><div><strong>CityLife 3D · 14.3</strong><small>THÀNH PHỐ SỐNG</small></div></div>
 <div class="top-metrics"><div class="top-metric"><small>THỜI GIAN</small><b id="hudClock">—</b></div><div class="top-metric"><small>NGÂN QUỸ</small><b id="hudFund">—</b></div><div class="top-metric"><small>CƯ DÂN</small><b id="hudPop">—</b></div><div class="top-metric wx"><small>THỜI TIẾT</small><b id="hudWx">—</b></div></div></header>
 <div id="stage"><div id="trainingOverlay11" hidden role="region" aria-label="Tiến độ huấn luyện NPC"><div class="train-card11"><div id="trainState11" class="train-state11">Đang huấn luyện · đồ họa đã dừng</div><h2>Huấn luyện NPC</h2><div class="train-head11"><strong id="trainPct11">0%</strong><span id="trainDays11">0 / 30 ngày</span></div><progress id="trainProgress11" max="43200" value="0" aria-label="Tiến độ huấn luyện"></progress><div class="train-detail11"><div><small>Thời gian mô phỏng</small><b id="trainClock11">—</b></div><div><small>Điều kiện khí hậu</small><b id="trainWx11">—</b></div><div><small>Tốc độ tính toán</small><b id="trainSpeed11">—</b></div></div><p>Đồ họa 3D/2D tạm dừng. NPC, giao thông, kinh tế và khí hậu vẫn được mô phỏng theo từng phút game.</p><button id="trainStop11" type="button">Dừng và giữ kết quả</button><small class="wx-sub11">Tự bật lại đồ họa khi hoàn tất hoặc dừng. Huấn luyện tạm ngưng khi ứng dụng ở nền.</small></div></div>
   <div id="stat"></div>
@@ -3784,6 +3792,103 @@ const View127=(()=>{
  return {mount,set,draw:draw127}
 })()
 // Session-only input. Motion is consumed exclusively by GroundNavigation.step.
+// Commands live only in the current control session. The route stays owned by the simulation.
+const Drive142=(()=>{
+ let panel,pick,note,take,live,world,leg,last,held,pending,oldSpeed,msg,stamp,origin
+ const names={bus:'Xe buýt',truck:'Xe tải',car:'Ô tô',bike:'Xe đạp'}
+ const key=a=>actorMode(a)+':'+(a.id??a.vehicle134)
+ const label=a=>names[actorMode(a)]+' · '+(a.type==='bus'?'B'+(Number(a.id.slice(3))+1):a.name||a.vehicle134||a.id)
+ const pool=()=>trafficActors().filter(a=>names[actorMode(a)]&&a.path?.length&&!a.loading&&a.phase!=='dwell'&&!a.away&&!a.dead)
+ const owns=a=>!!live&&live===a&&world===S&&leg===a.path&&S.t-last<45&&!VIEW&&!sim9.training&&!fast
+ function release(){
+  if(live&&speed===2&&oldSpeed>2)$('speed').children[oldSpeed===30?3:2].click()
+  if(live?.navR&&world===S)Object.assign(live.navR,{key:null,status:'NORMAL',reason:null,retry:0,last:S.t})
+  live=leg=world=held=pending=null;stamp=msg=''
+ }
+ function focus(a){if(a){focusAt(a.x,a.y,200);yaw=0}}
+ function refresh(){
+  if(!panel||panel.hidden)return
+  const id=[S.t,speed,!!live,msg].join('|')
+  if(stamp===id&&(!live||owns(live)))return
+  const rows=pool().sort((a,b)=>Number(!!b.wait)-Number(!!a.wait)||(b.navR?.wait||0)-(a.navR?.wait||0))
+  if(live&&(!owns(live)||!rows.includes(live)))release()
+  stamp=id
+  if(!live&&document.activeElement!==pick){
+   const prev=pick.value,hash=rows.map(a=>key(a)+!!a.wait).join(',')
+   if(hash!==pick.dataset.hash){
+    pick.replaceChildren(...rows.map(a=>new Option((a.wait?'Chờ · ':'')+label(a),key(a))))
+    if(rows.some(a=>key(a)===prev))pick.value=prev
+    pick.dataset.hash=hash
+   }
+  }
+  pick.disabled=!!live
+  take.textContent=live?'Trả AI':'Điều khiển'
+  take.disabled=!live&&!rows.length
+  panel.querySelector('section').hidden=!live
+  note.textContent=!live?(rows.length?'Chọn xe đang chạy hoặc đang kẹt.':'Chưa có xe trên đường.') :
+   !speed?'Đang tạm dừng · Chọn 1× để đi':msg||'Giữ ↑ / ↓ hoặc W / S. Thả để phanh.'
+ }
+ function press(dir){if(live){held=pending=dir;last=S.t}}
+ function mount(parent,toggle){
+  panel=document.createElement('div');panel.id='drive142';panel.hidden=true
+  panel.innerHTML='<select aria-label="Chọn phương tiện"></select><small></small><footer><button>Xem xe</button><button id="take142"></button></footer><section hidden><button id="go142">↑ Tiến</button><button id="back142">↓ Lùi</button><button id="yield142">Nhờ nhường đường</button></section>'
+  parent.append(panel)
+  pick=panel.querySelector('select');note=panel.querySelector('small');take=$('take142')
+  const selected=()=>pool().find(a=>key(a)===pick.value)
+  pick.onchange=()=>{pick.blur();focus(selected())}
+  panel.querySelector('footer button').onclick=()=>focus(live||selected())
+  take.onclick=()=>{
+   if(live)release()
+   else if(selected()){
+    live=selected();leg=live.path;world=S;last=S.t;origin=[live.x,live.y];oldSpeed=speed
+    focus(live);if(speed>2)$('speed').children[1].click()
+   }
+   refresh()
+  }
+  for(const [id,dir] of [['go142',1],['back142',-1],['yield142',2]]){
+   const b=$(id)
+   b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);press(dir)}
+   b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{if(held===dir)held=null}
+   b.onclick=e=>{if(!e.detail&&live){pending=dir;last=S.t}}
+  }
+  for(const type of ['keydown','keyup'])window.addEventListener(type,e=>{
+   if(!live||e.altKey||e.metaKey||e.ctrlKey)return
+   const dir=({arrowup:1,w:1,arrowdown:-1,s:-1})[e.key.toLowerCase()]
+   if(!dir)return
+   e.preventDefault();e.stopImmediatePropagation()
+   if(type==='keydown')press(dir);else if(held===dir)held=null
+  },true)
+  window.addEventListener('blur',()=>{release();refresh()})
+ }
+ function command(a,p,sp,obs,validate,commit,signal,bounds){
+  const dir=pending||held;pending=null
+  if(!dir){a.wait=true;return false}
+  last=S.t
+  const h=a.heading||0,x=Math.sin(h),y=Math.cos(h)
+  if(dir===2){signal(a,[a.x+x*14,a.y+y*14]);msg='Đã yêu cầu người đi bộ nhường đường.';return false}
+  if(dir===1){msg='Tiến theo tuyến · Thả để phanh';return true}
+  const [r,l]=bounds(a),s=Math.min(2,sp),q=[a.x-x*s,a.y-y*s]
+  const vertical=Math.abs(y)>Math.abs(x)
+  const road=vertical?roadCol(a.x):roadRow(a.y)
+  const cross=vertical?roadRow(q[1]):roadCol(q[0])
+  const round=vertical?roundAt(road,cross):roundAt(cross,road)
+  const margin=Math.abs(q[vertical?0:1]-road)+l*Math.abs(vertical?x:y)+r
+  const rear=Math.abs(q[vertical?1:0]-cross)
+  const leaving=rear>Math.abs((vertical?a.y:a.x)-cross)
+  if(Math.hypot(q[0]-origin[0],q[1]-origin[1])>26||margin>13.5||
+    (!leaving&&rear<(round?42:20)+l+r)||a.junction==='depot7'){
+   msg='Giới hạn lùi · Giữ đúng làn và tránh nút giao.';return false
+  }
+  if(!validate(a,p,q,h,obs(a,s+4))){msg='Có vật cản phía sau · Chọn xe phía sau trước.';return false}
+  commit(a,q,h);a.navR.last=S.t;msg='Đang lùi · Thả để phanh';return false
+ }
+ function report(a,before){
+  if(a.x===before[0]&&a.y===before[1]&&a.heading===before[2])msg='Đang nhường đường · Thử lùi hoặc chọn xe phía trước.'
+  else origin=[a.x,a.y]
+ }
+ return {mount,refresh,release,owns,command,report,active:()=>!!live}
+})()
+
 const Manual136=(()=>{
  let box,launch,pick,info,take,live,leg,world,origin,last,held,pending,ask,message,stamp,oldSpeed
  const dirs={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}
@@ -3796,7 +3901,7 @@ const Manual136=(()=>{
   if(live?.navR)Object.assign(live.navR,{key:null,retry:0,status:'NORMAL',reason:null,anchor:[live.x,live.y,S.t]})
   live=world=leg=held=pending=ask=null;message=stamp=''
  }
- function close(){release();box.hidden=true;launch.hidden=false}
+ function close(){Drive142.release();release();box.hidden=true;launch.hidden=false}
  function choose(id){
   release();sel=Number(id)
   const a=me()
@@ -3808,6 +3913,7 @@ const Manual136=(()=>{
   if(!available()){if(!box.hidden)close();launch.hidden=true;return}
   launch.hidden=!box.hidden
   if(box.hidden)return
+  if(box.classList.contains('vehicle142')){Drive142.refresh();return}
   if(live&&(!owns(live)||live!==me()))release()
   const a=me(),key=[sel,S.t,!!live,speed,message].join('|')
   if(stamp===key)return
@@ -3886,6 +3992,17 @@ const Manual136=(()=>{
   box.innerHTML='<header><strong>Gỡ kẹt · Mặt đất</strong><button aria-label="Đóng">×</button></header><select aria-label="Chọn người đi bộ"></select><small></small><footer><button>Người chờ</button><button id="take136"></button></footer><section hidden><button data-k="ArrowUp" aria-label="Lên">↑</button><button data-k="ArrowLeft" aria-label="Trái">←</button><button data-k="ArrowDown" aria-label="Xuống">↓</button><button data-k="ArrowRight" aria-label="Phải">→</button><button id="ask136">Nhờ nhường đường</button></section>'
   $('stage').append(launch,box)
   pick=box.querySelector('select');info=box.querySelector('small');take=$('take136')
+  const toggle=document.createElement('button')
+  toggle.id='switch142';toggle.textContent='Chọn phương tiện'
+  box.querySelector('header').after(toggle)
+  Drive142.mount(box)
+  toggle.onclick=()=>{
+   release();Drive142.release()
+   const drive=box.classList.toggle('vehicle142')
+   $('drive142').hidden=!drive
+   toggle.textContent=drive?'Chọn người đi bộ':'Chọn phương tiện'
+   box.classList.remove('active');refresh()
+  }
   launch.onclick=()=>{box.hidden=false;stamp='';refresh()}
   box.querySelector('header button').onclick=close
   pick.onchange=()=>{const id=pick.value;pick.blur();choose(id)}
@@ -3909,7 +4026,7 @@ const Manual136=(()=>{
   }
   for(const event of ['keydown','keyup'])window.addEventListener(event,e=>{
    if(box.hidden)return
-   if(e.key==='Escape'&&event==='keydown'){live?release():close();refresh();return}
+   if(e.key==='Escape'&&event==='keydown'){Drive142.active()?Drive142.release():live?release():close();refresh();return}
    const k=keys[e.key.toLowerCase()]||e.key
    if(!live||!Object.hasOwn(dirs,k)||e.ctrlKey||e.altKey||e.metaKey||e.target.closest?.('input,select,textarea,[contenteditable]'))return
    e.preventDefault();e.stopImmediatePropagation()
@@ -4441,8 +4558,8 @@ const GroundNavigation=(()=>{
   const t=a.trip,k=t?.phase==='exit'?t.origin:t?.phase==='enter'?a.target:null
   if(!k||!isIndoor(k)||!a.path?.length)return
   const [x,z]=worldLocal(k,a.x,a.y),s=t.phase==='exit'?1:-1
-  if(s===1&&z<6&&Math.abs(x)>4)return
-  if(Math.abs(x)>20||s*(z-18)>7||Math.abs(z-18)>20)return
+  if(s===1&&z<0&&Math.abs(x)>5)return
+  if(Math.abs(x)>22||s*(z-18)>9||Math.abs(z-18)>24)return
   return {k,x,z,s}
  }
  function begin(actors){
@@ -4462,11 +4579,35 @@ const GroundNavigation=(()=>{
     if(n.door!==d.k){delete n.hold;n.door=d.k;n.since=time}
     const q=doors.get(d.k)||[]
     q.push(a);doors.set(d.k,q)
-   }else if(a.navR)delete a.navR.door
+   }else if(a.navR){delete a.navR.door;delete a.navR.hold;delete a.navR.slot143}
    const key=gridKey8(a.x,a.y)
    heat.set(key,(heat.get(key)||0)+(a.wait?5:1))
   }
-  for(const q of doors.values())q.sort((a,b)=>Number(a.navR.status==='FAILED')-Number(b.navR.status==='FAILED')||Number(!!b.navR.hold)-Number(!!a.navR.hold)||a.navR.since-b.navR.since||rank(a).localeCompare(rank(b)))
+  for(const line of doors.values()){
+   // One admission per door. Clear the threshold before calling the oldest ticket.
+   const priority=a=>{
+    const d=door(a)
+    return Math.abs(d.z-18)<5&&Math.abs(d.x)<5?0:a.navR.hold?1:2
+   }
+   line.sort((a,b)=>priority(a)-priority(b)||a.navR.since-b.navR.since||
+    dist(a,doorOf(a.navR.door))-dist(b,doorOf(b.navR.door))||rank(a).localeCompare(rank(b)))
+   const slots=new Set()
+   for(const [i,a] of line.entries()){
+    const d=door(a),n=a.navR
+    n.hold=i===0
+    delete n.slot143
+    if(!i)continue
+    // Keep the central aisle free for traffic in either direction.
+    const sign=d.x<0?-1:1
+    for(const x of [7*sign,-7*sign,13*sign,-13*sign,19*sign,-19*sign]){
+     const id=d.s+':'+x
+     if(slots.has(id)||Math.abs(x)>specFor(d.k).w/2-4)continue
+     const q=localWorld(d.k,x,d.s>0?7:31)
+     if(gridNear8(ref.grid,...q,9).some(o=>dist(o,q)<o.r+2.7))continue
+     slots.add(id);n.slot143=q;break
+    }
+   }
+  }
   for(const k of S.kids||[]){const f=k.follow7;if(f?.visible)gridAdd8(grid,{x:f.x,y:f.y,child:true,guardian:f.guardian,id:k.id})}
   metrics().ms+=performance.now()-started
  }
@@ -4583,7 +4724,7 @@ const GroundNavigation=(()=>{
    const x=Math.sin(dir),y=Math.cos(dir)
    for(const o of obs){
     if(o.b.r!=null||actorMode(o.b)==='walk'||o.x*x+o.y*y<=0||Math.abs(o.x*y-o.y*x)>(Math.abs(Math.cos(o.b.heading-dir))<.6?o.R+7:o.R+1))continue
-    const space=6+o.R+Math.hypot(o.X,o.Y)+bounds(a)[1]
+    const space=(Drive142.owns(a)?.5:6)+o.R+Math.hypot(o.X,o.Y)+bounds(a)[1]
     if((mode==='bus'||Math.cos(o.b.heading-dir)>.7)&&o.x*x+o.y*y<space+Math.min(d,speed)&&Math.cos(o.b.heading-dir)>-.8){
      const remaining=o.x*x+o.y*y-space
      if(remaining<.1)return
@@ -5084,11 +5225,10 @@ const GroundNavigation=(()=>{
   n.queue=line?.length||0
   if(!doorway)delete n.hold
   if(line?.length&&line[0]!==a){
-   const first=door(line[0])
-   if(first&&Math.abs(doorway.x)<5&&(first.s!==doorway.s||Math.abs(doorway.z-18)<Math.abs(first.z-18)+4)){
-    const q=localWorld(doorway.k,(doorway.x<0?-1:1)*7,18-doorway.s*11)
-    const move=computeSafeVelocity(a,q,Math.min(sp,4),obs)
-    if(move)commit(a,...move)
+   const target=n.slot143
+   if(target&&dist(a,target)>.35&&doorway.s*(doorway.z-18)<-4){
+    const move=computeSafeVelocity(a,target,Math.min(sp,3),obs)
+    if(move&&dist({x:move[0][0],y:move[0][1]},target)<dist(a,target))commit(a,...move)
    }
    n.last=S.t
    return wait(a,'WAITING','WAITING_VALIDLY')
@@ -5120,7 +5260,7 @@ const GroundNavigation=(()=>{
    const near=gridNear8(grid,a.x,a.y,135)
    // Older saves can place a queue on the ring itself. Reverse straight
    // to the stop line under contact checks without rotating the chassis.
-   if(mode==='car'&&m.round&&dist(a,[m.x,m.y])<55&&near.some(b=>b.type==='bus'&&(b.junction===m.gate||b.path?.[0]?.[2]?.gate===m.gate))){
+   if(!Drive142.owns(a)&&mode==='car'&&m.round&&dist(a,[m.x,m.y])<55&&near.some(b=>b.type==='bus'&&(b.junction===m.gate||b.path?.[0]?.[2]?.gate===m.gate))){
     const h=a.heading||0,s=Math.min(2,sp),q=[a.x-s*Math.sin(h),a.y-s*Math.cos(h)]
     if(Math.hypot(q[0]-m.x,q[1]-m.y)>dist(a,[m.x,m.y])+s*.95&&validateMovement(a,q,q,h,obs)){
      commit(a,q,h);n.last=S.t;n.status='BACKTRACKING';n.reason='CLEAR_RING';return false
@@ -5192,7 +5332,7 @@ const GroundNavigation=(()=>{
    }
   }
   if(stuck&&walk){recover(a,path,obs,sp);return false}
-  const move=scan129(a,p,sp,obs)||computeSafeVelocity(a,p,sp,obs)
+  const move=(!Drive142.owns(a)&&scan129(a,p,sp,obs))||computeSafeVelocity(a,p,sp,obs)
   if(move){
    commit(a,...move);n.status=n.tries?'RECOVERING':'NORMAL';n.reason=''
    if(dist(a,p)<(walk?.04:.0001))return advance()
@@ -5207,7 +5347,20 @@ const GroundNavigation=(()=>{
  function update(a,path,sp,actors){
   if(!path.length)return true
   const start=performance.now(),x=a.x,y=a.y
+  const manual=Drive142.owns(a),before=manual?[x,y,a.heading]:null
+  if(manual){
+   begin(actors)
+   const state=a.navR??={}
+   state.wait??=0
+   state.last=S.t
+   if(!Drive142.command(a,path[0],sp,obstacles,validateMovement,commit,signalSpace,bounds)){
+    state.velocity=[a.x-x,a.y-y];state.speed=Math.hypot(...state.velocity)
+    return false
+   }
+   sp=Math.min(3,sp)
+  }
   const ok=step(a,path,sp,actors),n=a.navR
+  if(manual)Drive142.report(a,before)
   if(a.type==='bus'&&n?.incident&&dist(a,[n.incident.x,n.incident.y])>16){
    metrics().lastClearance={bus:a.id,start:n.incident.at,end:S.t}
    delete n.incident
@@ -5322,8 +5475,14 @@ const GroundNavigation=(()=>{
   })
  }
  function planter(k,x){
-  const [u,v]=localWorld(k,x,35)
-  return ROUNDABOUTS.some(([cx,cy])=>Math.max(Math.abs(u-cx),Math.abs(v-cy))<46)?22:35
+  // Leave the sidewalk and the 42-unit roundabout elbow clear.
+  for(const z of [25,23]){
+   const [u,v]=localWorld(k,x,z),cx=roadCol(u),cy=roadRow(v)
+   if(Math.min(Math.abs(u-cx),Math.abs(v-cy))<34)continue
+   if(roundAt(cx,cy)&&Math.max(Math.abs(u-cx),Math.abs(v-cy))<49)continue
+   return z
+  }
+  return null
  }
  // Start steering before the nose reaches the island. Mirror the blend on exit.
  function ringPath(entry,exit,m){
@@ -5753,7 +5912,7 @@ function transit(g,x0,x1,y0,y1,av){
     const routes=linesForCity().filter(a=>a.stops.some(b=>!b.depot&&b.platform[0]===s.platform[0]&&b.platform[1]===s.platform[1])).map(a=>(a.type==='bus'?'B':'T')+(a.i+1));st.position.set(cp[0]-400,0,cp[1]-350);st.rotation.y=Math.atan2(-s.dy,s.dx);g.add(st);
     box(29,1.2,7,0xd9d8cd,0,2.5,0,st);box(30,1.5,9,l.type==='bus'?0x19738b:0xb34952,0,17,0,st);
     box(29,.7,.6,0x92fffc,0,16.6,-4.5,st);glass(23,10,.5,0x72bcca,0,10,3.5,st,.42);
-    for(const a of[-12,12])box(1.3,15,1.3,0x425664,a,9,-2,st);
+    for(const a of[-12,12])box(1.3,15,1.3,0x425664,a,9,1,st);
     box(19,2.1,4.8,0x8a6745,0,4.6,1,st);box(1.2,16,1.2,0x354750,15,9,0,st);
     box(6,6,1.5,l.type==='bus'?0x26728b:0xc95c51,15,18,0,st);
     sprite(routes.join(' / '),23,st).scale.set(30,6,1);
@@ -6196,12 +6355,15 @@ function specFor(k){
   if(homeLot(k)?.row)Object.assign(q,{w:46,d:51,h:34+(+k.slice(1)%3)*4,roof:[0x8a5c48,0x6f6d64,0x876552][+k.slice(1)%3]});
   if(k==='h3')q.d=40; if(k==='h2')q.h=Math.min(130,58+Math.floor(living().length/10)*13);
   if(k==='clinic'&&S.hosp)q.h+=28;
-  if(q.w>78){
+  if(k[0]==='q')q={...archSpecs.shop,color:[0xf0bf91,0xd5b4c6,0x9fcbbd,0xa4b5c9,0xd5bcb0][+k.slice(1)%5]};
+  if(isIndoor(k)){
     const [cx,cy]=localWorld(k,0,0),vertical=Math.abs(Math.sin(angleOf(k)))>.5
     const offset=vertical?Math.abs(cy-roadRow(cy)):Math.abs(cx-roadCol(cx))
-    if(offset>=68)q.w=Math.min(q.w,2*(offset-31))
+    const [bx,by]=localWorld(k,0,-1)
+    const back=vertical?Math.abs(roadCol(cx+(bx-cx)*140)-cx):Math.abs(roadRow(cy+(by-cy)*67.5)-cy)
+    q.w=Math.min(q.w,2*(offset-31))
+    q.d=Math.min(q.d,18+back-31)
   }
-  if(k[0]==='q')q={...archSpecs.shop,color:[0xf0bf91,0xd5b4c6,0x9fcbbd,0xa4b5c9,0xd5bcb0][+k.slice(1)%5]};
   if((S.fac?.[k]?.lv||1)>1)q.h+=12*(S.fac[k].lv-1);
   return q
 }
@@ -6357,7 +6519,7 @@ function architecture(g,k){
   // Modern cutaway: when roof disappears, the room and actual resident models remain.
   facade128(s,top,wall,mid);buildingViews[k]={wall,top,leaves,doors,open:0,door:doorOf(k),height:h,style:s.style};
   // Door path, side greenery and a small sign give the building a readable street entrance.
-  for(const x of[-w/2+5,w/2-5]){cyl(3.5,4,0xa48564,x,3,GroundNavigation.planter(k,x),g,10);mesh(new T.SphereGeometry(4.2,9,7),0x5f8f61,x,7.2,GroundNavigation.planter(k,x),g)}
+  for(const x of[-w/2+5,w/2-5]){if(GroundNavigation.planter(k,x)==null)continue;cyl(3.5,4,0xa48564,x,3,GroundNavigation.planter(k,x),g,10);mesh(new T.SphereGeometry(4.2,9,7),0x5f8f61,x,7.2,GroundNavigation.planter(k,x),g)}
 }
 function riceField(parent,k){
   const g=preserved(parent);g.position.z=-19;g.scale.set(.68,1,.36);g.name='paddy141'
@@ -6568,7 +6730,7 @@ function streets(keys){
   if(!fauna){fauna=new T.Group();scene.add(fauna)}
   fauna.children.slice().forEach(o=>{o.traverse(m=>{if(m.isMesh){m.geometry.dispose();m.material.dispose()}});fauna.remove(o)});spinners=[];critters=[];
   wildlife();transit(g,x0,x1,y0,y1,av);batchTrafficSignals(g);
-  for(let i=0;i<S.trees*5;i++){const x=av[1+i%Math.max(1,av.length-2)],y=rows[1+Math.floor(i/Math.max(1,av.length-2))%Math.max(1,rows.length-2)];if(Number.isFinite(x)&&Number.isFinite(y))tree(g,x-400+39,y-350+41)}
+  for(let i=0;i<S.trees*5;i++){const x=av[1+i%Math.max(1,av.length-2)],y=rows[1+Math.floor(i/Math.max(1,av.length-2))%Math.max(1,rows.length-2)];if(Number.isFinite(x)&&Number.isFinite(y))tree(g,x-400+39,y-350+48)}
 }
 function scenery(g,x0,x1,y0,y1,av){
   lampMat??=new T.MeshLambertMaterial({color:0xffe9bd});
@@ -6579,7 +6741,7 @@ function scenery(g,x0,x1,y0,y1,av){
         box(end-from,.12,.38,0xfaf2d6,(from+end)/2-400,1.58,y+d-350,g);}from=x+(roundAt(x,y)?37:18)}
     }
     for(let x=x0+72;x<x1;x+=170){if(av.some(v=>Math.abs(v-x)<35)||y===412&&x>587&&x<674)continue;
-      const z=y-29;box(1.9,29,1.9,0x44575b,x-400,14.5,z-350,g);box(8,1.8,2,0x4a5b60,x+2-400,29,z-350,g);const b=new T.Mesh(new T.SphereGeometry(2.5,7,6),lampMat);b.position.set(x+5-400,28,z-350);g.add(b)
+      const z=y-32;box(1.9,29,1.9,0x44575b,x-400,14.5,z-350,g);box(8,1.8,2,0x4a5b60,x+2-400,29,z-350,g);const b=new T.Mesh(new T.SphereGeometry(2.5,7,6),lampMat);b.position.set(x+5-400,28,z-350);g.add(b)
     }
   }
 }
@@ -6944,7 +7106,7 @@ function spot(n,k){if(isNature(k))return natureSpot(n,k);
   if(k==='_bus')return[p[0]+10,p[1]+83];
   if(isIndoor(k)){
     const q=specFor(k),edge=q.w/2-8,back=18-q.d+7,side=id%2?-1:1;
-    if(['home','clinic','desk','school','cafe','shop','library'].includes(q.style))return localWorld(k,0,10-Math.abs(id%3)*3);
+    if(['home','clinic','desk','school','cafe','shop','library'].includes(q.style))return localWorld(k,side*Math.min(edge,8+7*(Math.floor(id/2)%2)),1-7*(Math.floor(id/4)%3));
     if(q.style==='mill')return localWorld(k,side*(edge-7),back+22);
     const slots=[[-15,-15],[15,-15],[-15,1],[15,1],[-17,-27],[17,-27],[0,-13],[0,-26]];
     return localWorld(k,...slots[Math.abs(id)%slots.length])
@@ -8386,14 +8548,15 @@ function renderDepot7(g){
 function prioritySign7(g,c){
   const h=c.axis==='v',x=c.x-400,y=c.y-350;
   for(const d of [-1,1]){
-    const px=x+(h?d*34:d*30),pz=y+(h?-d*30:d*34);
+    const pair=priorityPosts8(c).filter(p=>p.yield===true)
+    const pos=pair[d===1?1:0],px=pos.x-400,pz=pos.y-350;
     box(1.1,17,1.1,0x657078,px,8.5,pz,g);
     const sign=new T.Group();g.add(sign);sign.position.set(px,19,pz);sign.rotation.y=h?Math.PI/2:0;
     const tri=new T.Shape();tri.moveTo(-4.6,3);tri.lineTo(4.6,3);tri.lineTo(0,-5);tri.closePath();
     const white=new T.Shape();white.moveTo(-3,2);white.lineTo(3,2);white.lineTo(0,-3.5);white.closePath();
     const shape=(s,col,z)=>{const m=new T.Mesh(new T.ShapeGeometry(s),new T.MeshBasicMaterial({color:col,side:T.DoubleSide}));m.position.z=z;sign.add(m)};
     shape(tri,0xc63e37,0);shape(white,0xfff8e8,.07);shape(white,0xfff8e8,-.07);
-    const mx=x+(!h?d*34:d*30),mz=y+(!h?-d*30:d*34);
+    const other=priorityPosts8(c).filter(p=>!p.yield)[d===1?1:0],mx=other.x-400,mz=other.y-350;
     box(1,14,1,0x657078,mx,7,mz,g);const dia=box(5.5,5.5,.8,0xf4d672,mx,16,mz,g);dia.rotation.z=Math.PI/4;dia.rotation.y=!h?Math.PI/2:0;
   }
 }
@@ -8499,11 +8662,11 @@ function migrateTraffic7(){
 
 // V8: sidewalk furniture avoids the walking corridor, and pedestrians steer around bodies.
 function lampPosts8(b){
-  const pts=[];for(const y of b.rows)for(let x=b.x0+72;x<b.x1;x+=170){if(b.av.some(v=>Math.abs(v-x)<35)||y===412&&x>587&&x<674)continue;pts.push([x,y-29])}return pts
+  const pts=[];for(const y of b.rows)for(let x=b.x0+72;x<b.x1;x+=170){if(b.av.some(v=>Math.abs(v-x)<35)||y===412&&x>587&&x<674)continue;pts.push([x,y-32])}return pts
 }
-function signalPosts8(){return [[-29,29,true],[29,-29,true],[-29,-29,false],[29,29,false]]}
+function signalPosts8(){return [[-33,33,true],[33,-33,true],[-33,-33,false],[33,33,false]]}
 function priorityPosts8(c){
-  const h=c.axis==='v',out=[];for(const d of [-1,1])out.push({x:c.x+(h?d*34:d*30),y:c.y+(h?-d*30:d*34),h,yield:true},{x:c.x+(!h?d*34:d*30),y:c.y+(!h?-d*30:d*34),h:!h,yield:false});return out
+  const h=c.axis==='v',out=[];for(const d of [-1,1])out.push({x:c.x+(h?d*36:d*33),y:c.y+(h?-d*33:d*36),h,yield:true},{x:c.x+(!h?d*36:d*33),y:c.y+(!h?-d*33:d*36),h:!h,yield:false});return out
 }
 function shelterCenter8(s){return[s.platform[0]-s.dy*14,s.platform[1]+s.dx*14]}
 const PED_CELL8=28;
@@ -8512,7 +8675,7 @@ function gridAdd8(grid,o){const k=gridKey8(o.x,o.y);if(!grid.has(k))grid.set(k,[
 function gridNear8(grid,x,y,r){const out=[];for(let i=Math.floor((x-r)/PED_CELL8);i<=Math.floor((x+r)/PED_CELL8);i++)for(let j=Math.floor((y-r)/PED_CELL8);j<=Math.floor((y+r)/PED_CELL8);j++){const a=grid.get(i+':'+j);if(a)out.push(...a)}return out}
 let obstacleMemo8={key:'',grid:null,list:null},pedMemo8={at:-1,state:null,grid:null};
 function obstaclesCore9(){
-  const g=trafficNetwork7(),key=trafficMemo7.key+';'+S.trees+';'+linesForCity().map(l=>l.signature).join(';');
+  const g=trafficNetwork7(),key=trafficMemo7.key+';'+urbanState().revision+';'+S.trees+';'+linesForCity().map(l=>l.signature).join(';');
   if(obstacleMemo8.key===key&&obstacleMemo8.grid)return obstacleMemo8;
   const grid=new Map(),list=[],add=(x,y,r,type)=>{const o={x,y,r,type};list.push(o);gridAdd8(grid,o)};
   for(const p of lampPosts8(g.b))add(...p,1.2,'lamp');
@@ -8521,14 +8684,14 @@ function obstaclesCore9(){
     else if(c.type==='priority')for(const p of priorityPosts8(c))add(p.x,p.y,.95,'sign');
     else{add(c.x,c.y,5,'tree');for(const dx of [-30,30])for(const dy of [-30,30])add(c.x+dx,c.y+dy,1.0,'sign')}
   }
-  const b=g.b;for(let i=0;i<S.trees*5;i++){const x=b.av[1+i%Math.max(1,b.av.length-2)],y=b.rows[1+Math.floor(i/Math.max(1,b.av.length-2))%Math.max(1,b.rows.length-2)];if(Number.isFinite(x)&&Number.isFinite(y))add(x+39,y+41,3,'tree')}
+  const b=g.b;for(let i=0;i<S.trees*5;i++){const x=b.av[1+i%Math.max(1,b.av.length-2)],y=b.rows[1+Math.floor(i/Math.max(1,b.av.length-2))%Math.max(1,b.rows.length-2)];if(Number.isFinite(x)&&Number.isFinite(y))add(x+39,y+48,3,'tree')}
   const existing=new Set();
-  for(const l of linesForCity())for(const s of l.stops){if(s.depot)continue;const id=s.platform.join(':');if(existing.has(id))continue;existing.add(id);const [x,y]=shelterCenter8(s);for(const [u,v] of [[-12,-2],[12,-2],[15,0]])add(x+u*s.dx-v*s.dy,y+u*s.dy+v*s.dx,1,'shelter')}
+  for(const l of linesForCity())for(const s of l.stops){if(s.depot)continue;const id=s.platform.join(':');if(existing.has(id))continue;existing.add(id);const [x,y]=shelterCenter8(s);for(const [u,v] of [[-12,1],[12,1],[15,0]])add(x+u*s.dx-v*s.dy,y+u*s.dy+v*s.dx,1,'shelter')}
   for(const k of worldKeys()){
     const p=place(k);if(!p)continue;
     if(kind(k)==='park')for(let i=0;i<8;i++)add(p[0]+52+(i%4)*28-42,p[1]+45+(i<4?-32:8),2.8,'tree');
     if(k==='_pond')for(const x of [-42,42])add(p[0]+52+x,p[1]+15,2.8,'tree');
-    if(isIndoor(k)){const q=specFor(k);for(const x of [-q.w/2+5,q.w/2-5]){const a=localWorld(k,x,GroundNavigation.planter(k,x));add(a[0],a[1],3.7,'planter')}}
+    if(isIndoor(k)){const q=specFor(k);for(const x of [-q.w/2+5,q.w/2-5]){const z=GroundNavigation.planter(k,x);if(z==null)continue;const a=localWorld(k,x,z);add(a[0],a[1],3.7,'planter')}}
   }
   // Trail signs are deliberately offset from the trail; model their actual post locations.
   for(const a of Object.values(natureLayout().sites)){add(a.gate[0]+(a.key==='nature:lake'?9:-12),a.gate[1]+12,1.1,'trail sign');for(let i=2;i<a.points.length-1;i+=a.data.type==='hike'?2:3)add(a.points[i][0]+9,a.points[i][1]+7,1.1,'trail sign')}
@@ -8927,7 +9090,7 @@ function worldCanvas9(now){
   const trees=[];for(let i=0;i<64;i++){let x=b.x0-120-(i%8)*87+Math.sin(i*12)*25,y=b.y0-160+Math.floor(i/8)*(b.y1-b.y0+420)/7;
     if(Math.abs(x-riverX(b,y))>58)trees.push([x,y,i%3])}
   for(let i=0;i<30;i++)trees.push([b.x1+90+(i%6)*95,b.y0-90+Math.floor(i/6)*165,i%3]);
-  for(let i=0;i<S.trees*5;i++){let x=b.av[1+i%Math.max(1,b.av.length-2)],y=b.rows[1+Math.floor(i/Math.max(1,b.av.length-2))%Math.max(1,b.rows.length-2)];if(Number.isFinite(x)&&Number.isFinite(y))trees.push([x+39,y+41,i%3])}
+  for(let i=0;i<S.trees*5;i++){let x=b.av[1+i%Math.max(1,b.av.length-2)],y=b.rows[1+Math.floor(i/Math.max(1,b.av.length-2))%Math.max(1,b.rows.length-2)];if(Number.isFinite(x)&&Number.isFinite(y))trees.push([x+39,y+48,i%3])}
   for(const a of parks)if(a.t==='park'||a.t==='eco'||a.k==='_pond')for(let i=0;i<4;i++)trees.push([a.x-37+i*24,a.y-30,i%3]);
   const result={b,items,parks,trees,layout:natureLayout(),lines:linesForCity(),signals:[...trafficNetwork7().controls.values()]};
   canvas9.world=S;canvas9.at=now;canvas9.cache=result;gfxState.worldDirty=false;return result
@@ -10522,7 +10685,7 @@ function mount(){
  `
  document.head.append(style)
  ui=document.createElement('details');ui.id='sky12'
- ui.innerHTML='<summary>☁ Hai thành phố · 14.1</summary><div>'+['Mặt đất','Trên mây','Đảo','Cư dân','Phi cơ','Tự do','Công trình','Thác nước','Rồng ngọc','Phượng hoàng','Thác mây'].map((l,k)=>'<button data-view="'+['ground','overview','island','npc','vehicle','free','building','falls','dragon','phoenix','cascade'][k]+'">'+l+'</button>').join('')+(VIEW?'':'<button id=skyContract>NPC đã chọn → làm việc 3 ngày</button>')+'<br><select id="skyPick" hidden></select><output id="skyRead"></output></div>'
+ ui.innerHTML='<summary>☁ Hai thành phố · 14.3</summary><div>'+['Mặt đất','Trên mây','Đảo','Cư dân','Phi cơ','Tự do','Công trình','Thác nước','Rồng ngọc','Phượng hoàng','Thác mây'].map((l,k)=>'<button data-view="'+['ground','overview','island','npc','vehicle','free','building','falls','dragon','phoenix','cascade'][k]+'">'+l+'</button>').join('')+(VIEW?'':'<button id=skyContract>NPC đã chọn → làm việc 3 ngày</button>')+'<br><select id="skyPick" hidden></select><output id="skyRead"></output></div>'
  stage.append(ui);ui.onclick=e=>{if(e.target.dataset.view)switchTo(e.target.dataset.view)}
  if(!VIEW)$('skyContract').onclick=()=>{
   const ok=migrateWorker(me())
